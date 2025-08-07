@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photoshop 3.0 Web</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <div class="menu-bar">
+            <div class="menu-item" id="fileMenu">File</div>
+            <div class="menu-item">Edit</div>
+            <div class="menu-item">Image</div>
+            <div class="menu-item">Layer</div>
+            <div class="menu-item">Select</div>
+            <div class="menu-item">Filter</div>
+            <div class="menu-item">View</div>
+            <div class="menu-item">Window</div>
+            <div class="menu-item">Help</div>
+        </div>
+
+        <div class="main-container">
+            <div class="toolbar">
+                <div class="tool-group">
+                    <button class="tool" data-tool="move" title="Move Tool (V)">
+                        <span class="tool-icon">↖</span>
+                    </button>
+                    <button class="tool" data-tool="select" title="Selection Tool (M)">
+                        <span class="tool-icon">▭</span>
+                    </button>
+                </div>
+                <div class="tool-group">
+                    <button class="tool active" data-tool="brush" title="Brush Tool (B)">
+                        <span class="tool-icon">✏</span>
+                    </button>
+                    <button class="tool" data-tool="eraser" title="Eraser Tool (E)">
+                        <span class="tool-icon">▬</span>
+                    </button>
+                </div>
+                <div class="tool-group">
+                    <button class="tool" data-tool="text" title="Text Tool (T)">
+                        <span class="tool-icon">T</span>
+                    </button>
+                    <button class="tool" data-tool="crop" title="Crop Tool (C)">
+                        <span class="tool-icon">⬚</span>
+                    </button>
+                </div>
+                <div class="tool-group">
+                    <button class="tool" data-tool="zoom" title="Zoom Tool (Z)">
+                        <span class="tool-icon">🔍</span>
+                    </button>
+                    <button class="tool" data-tool="hand" title="Hand Tool (H)">
+                        <span class="tool-icon">✋</span>
+                    </button>
+                </div>
+                <div class="color-picker-container">
+                    <div class="color-boxes">
+                        <div class="fg-color-box" id="fgColor"></div>
+                        <div class="bg-color-box" id="bgColor"></div>
+                        <button class="swap-colors" title="Swap Colors (X)">⇄</button>
+                        <button class="reset-colors" title="Reset Colors (D)">◻◼</button>
+                    </div>
+                    <input type="color" id="colorPicker" value="#000000">
+                </div>
+            </div>
+
+            <div class="workspace">
+                <div class="canvas-container">
+                    <div class="canvas-wrapper" id="canvasWrapper">
+                        <canvas id="mainCanvas"></canvas>
+                        <div id="transformHandles" class="transform-handles hidden">
+                            <div class="handle" data-handle="tl"></div>
+                            <div class="handle" data-handle="tr"></div>
+                            <div class="handle" data-handle="bl"></div>
+                            <div class="handle" data-handle="br"></div>
+                            <div class="handle" data-handle="t"></div>
+                            <div class="handle" data-handle="r"></div>
+                            <div class="handle" data-handle="b"></div>
+                            <div class="handle" data-handle="l"></div>
+                            <div class="rotate-handle" data-handle="rotate"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="properties-bar">
+                    <div class="property-group" id="brushProperties">
+                        <label>Size: <input type="range" id="brushSize" min="1" max="100" value="5">
+                            <span id="brushSizeValue">5</span>px
+                        </label>
+                        <label>Opacity: <input type="range" id="brushOpacity" min="0" max="100" value="100">
+                            <span id="brushOpacityValue">100</span>%
+                        </label>
+                        <label>Hardness: <input type="range" id="brushHardness" min="0" max="100" value="100">
+                            <span id="brushHardnessValue">100</span>%
+                        </label>
+                    </div>
+                    <div class="property-group hidden" id="textProperties">
+                        <label>Font: 
+                            <select id="fontFamily">
+                                <option value="Arial">Arial</option>
+                                <option value="Times New Roman">Times New Roman</option>
+                                <option value="Courier New">Courier New</option>
+                                <option value="Georgia">Georgia</option>
+                                <option value="Verdana">Verdana</option>
+                            </select>
+                        </label>
+                        <label>Size: <input type="number" id="fontSize" min="8" max="200" value="24">px</label>
+                        <label>
+                            <input type="checkbox" id="fontBold"> Bold
+                        </label>
+                        <label>
+                            <input type="checkbox" id="fontItalic"> Italic
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panels">
+                <div class="panel layers-panel">
+                    <div class="panel-header">
+                        <span>Layers</span>
+                        <div class="panel-controls">
+                            <button id="newLayer" title="New Layer">+</button>
+                            <button id="deleteLayer" title="Delete Layer">🗑</button>
+                            <button id="flattenImage" title="Flatten Image">⬚</button>
+                        </div>
+                    </div>
+                    <div class="layer-opacity-control">
+                        <label>Opacity: 
+                            <input type="range" id="layerOpacity" min="0" max="100" value="100">
+                            <span id="layerOpacityValue">100%</span>
+                        </label>
+                        <label>Mode: 
+                            <select id="blendMode">
+                                <option value="normal">Normal</option>
+                                <option value="multiply">Multiply</option>
+                                <option value="screen">Screen</option>
+                                <option value="overlay">Overlay</option>
+                                <option value="soft-light">Soft Light</option>
+                                <option value="hard-light">Hard Light</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="layers-list" id="layersList"></div>
+                </div>
+
+                <div class="panel history-panel">
+                    <div class="panel-header">
+                        <span>History</span>
+                        <div class="panel-controls">
+                            <button id="clearHistory" title="Clear History">🗑</button>
+                        </div>
+                    </div>
+                    <div class="history-list" id="historyList"></div>
+                </div>
+
+                <div class="panel info-panel">
+                    <div class="panel-header">
+                        <span>Info</span>
+                    </div>
+                    <div class="info-content">
+                        <div>X: <span id="cursorX">0</span></div>
+                        <div>Y: <span id="cursorY">0</span></div>
+                        <div>W: <span id="canvasWidth">800</span></div>
+                        <div>H: <span id="canvasHeight">600</span></div>
+                        <div>Zoom: <span id="zoomLevel">100%</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <span id="statusMessage">Ready</span>
+            <span id="memoryUsage"></span>
+        </div>
+    </div>
+
+    <div id="dropZone" class="drop-zone hidden">
+        <div class="drop-message">Drop image here</div>
+    </div>
+
+    <div id="contextMenu" class="context-menu hidden">
+        <div class="menu-option" data-action="cut">Cut</div>
+        <div class="menu-option" data-action="copy">Copy</div>
+        <div class="menu-option" data-action="paste">Paste</div>
+        <div class="menu-separator"></div>
+        <div class="menu-option" data-action="duplicate">Duplicate Layer</div>
+        <div class="menu-option" data-action="merge">Merge Down</div>
+        <div class="menu-option" data-action="delete">Delete Layer</div>
+    </div>
+
+    <input type="file" id="fileInput" accept="image/*" style="display: none;">
+
+    <script src="app.js"></script>
+    <script src="layers.js"></script>
+    <script src="tools.js"></script>
+    <script src="filters.js"></script>
+    <script src="transform.js"></script>
+</body>
+</html>
