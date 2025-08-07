@@ -45,36 +45,37 @@ body {
 }
 
 .toolbar {
-    width: 50px;
+    width: 70px;
     background: linear-gradient(to right, #d0d0d0, #b8b8b8);
     border-right: 1px solid #808080;
-    padding: 4px;
+    padding: 6px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     box-shadow: 1px 0 0 #fff inset;
 }
 
 .tool-group {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 2px;
-    padding: 2px 0;
+    padding: 4px 0;
     border-bottom: 1px solid #909090;
 }
 
 .tool {
-    width: 20px;
-    height: 20px;
+    width: 100%;
+    height: 32px;
     border: 1px solid #808080;
     background: linear-gradient(to bottom, #f0f0f0, #d0d0d0);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 12px;
+    font-size: 16px;
     color: #000;
     box-shadow: 1px 1px 0 #fff inset, -1px -1px 0 #606060 inset;
+    border-radius: 2px;
 }
 
 .tool:hover {
@@ -93,21 +94,21 @@ body {
 
 .color-picker-container {
     margin-top: auto;
-    padding: 8px 2px;
+    padding: 12px 4px;
 }
 
 .color-boxes {
     position: relative;
-    width: 36px;
-    height: 36px;
-    margin: 0 auto 4px;
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 6px;
 }
 
 .fg-color-box,
 .bg-color-box {
     position: absolute;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     border: 1px solid #000;
     box-shadow: 1px 1px 2px rgba(0,0,0,0.3);
     cursor: pointer;
@@ -130,11 +131,11 @@ body {
 .swap-colors,
 .reset-colors {
     position: absolute;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border: 1px solid #606060;
     background: #d0d0d0;
-    font-size: 8px;
+    font-size: 10px;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -152,8 +153,8 @@ body {
 }
 
 #colorPicker {
-    width: 36px;
-    height: 20px;
+    width: 48px;
+    height: 24px;
     border: 1px solid #808080;
     cursor: pointer;
 }
@@ -191,6 +192,16 @@ body {
     background: white;
     cursor: crosshair;
     display: block;
+    -webkit-user-drag: none;
+    -khtml-user-drag: none;
+    -moz-user-drag: none;
+    -o-user-drag: none;
+    user-drag: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+    pointer-events: auto;
 }
 
 .transform-handles {

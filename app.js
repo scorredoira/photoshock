@@ -38,6 +38,12 @@ class PhotoshopApp {
             }
         };
         
+        this.colors = {
+            foreground: '#000000',
+            background: '#ffffff'
+        };
+        this.activeColorType = 'foreground';
+        
         this.zoom = 1;
         this.pan = { x: 0, y: 0 };
         
@@ -58,6 +64,7 @@ class PhotoshopApp {
         this.setupDragAndDrop();
         this.updateLayersList();
         this.updateToolProperties();
+        this.initializeColors();
         
         // Setup autosave
         this.setupAutosave();
@@ -108,6 +115,12 @@ class PhotoshopApp {
         this.canvas.addEventListener('mouseleave', this.handleMouseUp.bind(this));
         this.canvas.addEventListener('dblclick', this.handleDoubleClick.bind(this));
         
+        // Disable native drag behavior
+        this.canvas.addEventListener('dragstart', (e) => e.preventDefault());
+        this.canvas.addEventListener('drag', (e) => e.preventDefault());
+        this.canvas.addEventListener('dragend', (e) => e.preventDefault());
+        this.canvas.setAttribute('draggable', 'false');
+        
         // Setup transform handles
         this.setupTransformHandles();
         
@@ -137,9 +150,37 @@ class PhotoshopApp {
         });
         
         document.getElementById('colorPicker').addEventListener('input', (e) => {
-            this.toolSettings.brush.color = e.target.value;
-            this.toolSettings.text.color = e.target.value;
-            document.getElementById('fgColor').style.background = e.target.value;
+            if (this.activeColorType === 'background') {
+                this.colors.background = e.target.value;
+                document.getElementById('bgColor').style.background = e.target.value;
+            } else {
+                this.colors.foreground = e.target.value;
+                this.toolSettings.brush.color = e.target.value;
+                this.toolSettings.text.color = e.target.value;
+                document.getElementById('fgColor').style.background = e.target.value;
+            }
+        });
+        
+        // Color box click handlers
+        document.getElementById('fgColor').addEventListener('click', () => {
+            this.activeColorType = 'foreground';
+            document.getElementById('colorPicker').value = this.colors.foreground;
+            document.getElementById('colorPicker').click();
+        });
+        
+        document.getElementById('bgColor').addEventListener('click', () => {
+            this.activeColorType = 'background';
+            document.getElementById('colorPicker').value = this.colors.background;
+            document.getElementById('colorPicker').click();
+        });
+        
+        // Swap and reset color handlers
+        document.querySelector('.swap-colors').addEventListener('click', () => {
+            this.swapColors();
+        });
+        
+        document.querySelector('.reset-colors').addEventListener('click', () => {
+            this.resetColors();
         });
         
         document.getElementById('layerOpacity').addEventListener('input', (e) => {
@@ -332,9 +373,13 @@ class PhotoshopApp {
     setupDragAndDrop() {
         const dropZone = document.getElementById('dropZone');
         
+        // Only show drop zone when dragging files from outside the browser
         document.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('hidden');
+            // Check if we're dragging files (not canvas content)
+            if (e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.includes('Files')) {
+                e.preventDefault();
+                dropZone.classList.remove('hidden');
+            }
         });
         
         document.addEventListener('dragleave', (e) => {
@@ -358,6 +403,10 @@ class PhotoshopApp {
                 this.loadImageFile(e.target.files[0]);
             }
         });
+        
+        // Prevent canvas from being draggable
+        this.canvas.addEventListener('selectstart', (e) => e.preventDefault());
+        this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     
     loadImageFile(file) {
@@ -802,18 +851,36 @@ class PhotoshopApp {
     }
     
     resetColors() {
+        this.colors.foreground = '#000000';
+        this.colors.background = '#ffffff';
         this.toolSettings.brush.color = '#000000';
         this.toolSettings.text.color = '#000000';
-        document.getElementById('colorPicker').value = '#000000';
-        document.getElementById('fgColor').style.background = '#000000';
-        document.getElementById('bgColor').style.background = '#ffffff';
+        
+        document.getElementById('fgColor').style.background = this.colors.foreground;
+        document.getElementById('bgColor').style.background = this.colors.background;
+        document.getElementById('colorPicker').value = this.colors.foreground;
     }
     
     swapColors() {
-        const fg = document.getElementById('fgColor').style.background;
-        const bg = document.getElementById('bgColor').style.background;
-        document.getElementById('fgColor').style.background = bg;
-        document.getElementById('bgColor').style.background = fg;
+        const tempColor = this.colors.foreground;
+        this.colors.foreground = this.colors.background;
+        this.colors.background = tempColor;
+        
+        // Update tool colors if foreground changed
+        this.toolSettings.brush.color = this.colors.foreground;
+        this.toolSettings.text.color = this.colors.foreground;
+        
+        // Update UI
+        document.getElementById('fgColor').style.background = this.colors.foreground;
+        document.getElementById('bgColor').style.background = this.colors.background;
+        document.getElementById('colorPicker').value = this.colors.foreground;
+    }
+    
+    initializeColors() {
+        // Set initial colors in the UI
+        document.getElementById('fgColor').style.background = this.colors.foreground;
+        document.getElementById('bgColor').style.background = this.colors.background;
+        document.getElementById('colorPicker').value = this.colors.foreground;
     }
     
     saveHistory() {
