@@ -773,6 +773,19 @@ class PhotoshopApp {
                 }
             });
             
+            // Double click to rename layer
+            const layerNameElement = item.querySelector('.layer-name');
+            if (layerNameElement) {
+                layerNameElement.addEventListener('dblclick', (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    this.startLayerRename(index, layerNameElement);
+                });
+                
+            } else {
+                console.error('Layer name element not found for layer:', layer.name);
+            }
+            
             this.setupLayerDragAndDrop(item, index);
             
             list.appendChild(item);
@@ -881,6 +894,102 @@ class PhotoshopApp {
         document.getElementById('fgColor').style.background = this.colors.foreground;
         document.getElementById('bgColor').style.background = this.colors.background;
         document.getElementById('colorPicker').value = this.colors.foreground;
+    }
+    
+    startLayerRename(layerIndex, nameElement) {
+        alert('startLayerRename called!'); // DEBUG
+        console.log('nameElement:', nameElement);
+        console.log('nameElement parent:', nameElement.parentNode);
+        
+        const layer = this.layers[layerIndex];
+        if (!layer) return;
+        
+        // Check if already in rename mode
+        if (nameElement.querySelector('input')) {
+            return;
+        }
+        
+        // Store original content
+        const originalText = nameElement.textContent;
+        console.log('Original text:', originalText);
+        
+        // Create input field
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = layer.name;
+        input.className = 'layer-rename-input';
+        input.style.cssText = `
+            width: 100%;
+            background: #fff !important;
+            border: 2px solid #ff0000 !important;
+            padding: 2px 4px;
+            font-size: 12px;
+            color: #000 !important;
+            outline: none;
+            box-sizing: border-box;
+            font-family: inherit;
+        `;
+        
+        // Replace the text content with the input
+        console.log('About to replace innerHTML');
+        nameElement.innerHTML = '';
+        nameElement.appendChild(input);
+        console.log('Input added to nameElement');
+        console.log('nameElement after adding input:', nameElement);
+        console.log('nameElement innerHTML:', nameElement.innerHTML);
+        
+        // Make nameElement very visible for debugging and override CSS
+        nameElement.style.backgroundColor = '#00ff00';
+        nameElement.style.border = '3px solid #ff00ff';
+        nameElement.style.overflow = 'visible';
+        nameElement.style.whiteSpace = 'normal';
+        nameElement.style.height = 'auto';
+        nameElement.style.minHeight = '20px';
+        
+        // Select all text and focus
+        setTimeout(() => {
+            input.select();
+            input.focus();
+            console.log('Input focused');
+        }, 10);
+        
+        // Handle input events
+        const finishRename = (save = true) => {
+            if (save && input.value.trim() !== '') {
+                layer.name = input.value.trim();
+                this.saveHistory();
+            }
+            
+            // Restore original text content
+            nameElement.innerHTML = layer.name;
+            
+            // Re-add the double click handler to the restored element
+            nameElement.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                this.startLayerRename(layerIndex, nameElement);
+            });
+        };
+        
+        // Save on Enter or blur
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                finishRename(true);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                finishRename(false);
+            }
+        });
+        
+        input.addEventListener('blur', () => {
+            finishRename(true);
+        });
+        
+        // Prevent layer selection when clicking input
+        input.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
     }
     
     saveHistory() {
