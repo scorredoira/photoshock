@@ -564,6 +564,27 @@ body {
     color: #fff;
 }
 
+.menu-option.submenu {
+    position: relative;
+}
+
+.submenu-content {
+    display: none;
+    position: absolute;
+    left: 100%;
+    top: 0;
+    background: linear-gradient(to bottom, #f0f0f0, #d8d8d8);
+    border: 1px solid #808080;
+    box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
+    min-width: 120px;
+    z-index: 1001;
+}
+
+.submenu-content .menu-option {
+    padding: 4px 16px;
+    font-size: 12px;
+}
+
 .menu-separator {
     height: 1px;
     background: #808080;

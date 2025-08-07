@@ -232,6 +232,13 @@ class PhotoshopApp {
             this.showFileMenu(e);
         });
         
+        // Layer menu
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('menu-item') && e.target.textContent === 'Layer') {
+                this.showLayerMenu(e);
+            }
+        });
+        
         // Image menu
         document.addEventListener('click', (e) => {
             if (e.target.classList.contains('menu-item') && e.target.textContent === 'Image') {
@@ -456,11 +463,8 @@ class PhotoshopApp {
         this.updateLayersList();
         this.renderCanvas();
         
-        // Auto-show transform handles like Photoshop 3.0
-        setTimeout(() => {
-            this.startTransform();
-            this.showStatus('Use handles to resize, Enter to apply, Escape to cancel');
-        }, 100);
+        // In PS 3.0, images loaded without auto-transform
+        this.showStatus(`Layer "${name}" created`);
     }
     
     createNewLayer() {
@@ -1525,6 +1529,178 @@ class PhotoshopApp {
         });
         
         this.showStatus(`Exported ${this.layers.length} layers`);
+    }
+    
+    showLayerMenu(e) {
+        const layerMenu = document.createElement('div');
+        layerMenu.className = 'context-menu';
+        layerMenu.style.left = e.target.offsetLeft + 'px';
+        layerMenu.style.top = (e.target.offsetTop + e.target.offsetHeight) + 'px';
+        
+        layerMenu.innerHTML = `
+            <div class="menu-option" data-action="new-layer">New Layer...</div>
+            <div class="menu-option" data-action="duplicate-layer">Duplicate Layer</div>
+            <div class="menu-option" data-action="delete-layer">Delete Layer</div>
+            <div class="menu-separator"></div>
+            <div class="menu-option submenu" data-action="transform">Transform ▶
+                <div class="submenu-content">
+                    <div class="menu-option" data-action="scale">Scale</div>
+                    <div class="menu-option" data-action="rotate">Rotate</div>
+                    <div class="menu-option" data-action="skew">Skew</div>
+                    <div class="menu-option" data-action="distort">Distort</div>
+                    <div class="menu-separator"></div>
+                    <div class="menu-option" data-action="flip-horizontal">Flip Horizontal</div>
+                    <div class="menu-option" data-action="flip-vertical">Flip Vertical</div>
+                    <div class="menu-option" data-action="rotate-90-cw">Rotate 90° CW</div>
+                    <div class="menu-option" data-action="rotate-90-ccw">Rotate 90° CCW</div>
+                </div>
+            </div>
+            <div class="menu-separator"></div>
+            <div class="menu-option" data-action="flatten-image">Flatten Image</div>
+        `;
+        
+        this.hideAllMenus();
+        document.body.appendChild(layerMenu);
+        
+        // Handle submenu interactions
+        const transformSubmenu = layerMenu.querySelector('[data-action="transform"]');
+        if (transformSubmenu) {
+            transformSubmenu.addEventListener('mouseenter', () => {
+                transformSubmenu.querySelector('.submenu-content').style.display = 'block';
+            });
+            transformSubmenu.addEventListener('mouseleave', () => {
+                transformSubmenu.querySelector('.submenu-content').style.display = 'none';
+            });
+        }
+        
+        layerMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const action = e.target.dataset.action;
+            if (action && !e.target.classList.contains('submenu')) {
+                this.handleLayerMenuAction(action);
+                this.hideAllMenus();
+            }
+        });
+        
+        // Close menu when clicking outside
+        setTimeout(() => {
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.context-menu') && !e.target.classList.contains('menu-item')) {
+                    this.hideAllMenus();
+                }
+            });
+        }, 100);
+    }
+    
+    hideAllMenus() {
+        // Remove all dynamically created context menus
+        const existingMenus = document.querySelectorAll('.context-menu:not(#contextMenu)');
+        existingMenus.forEach(menu => menu.remove());
+        
+        // Hide static context menu
+        const contextMenu = document.getElementById('contextMenu');
+        if (contextMenu) {
+            contextMenu.classList.add('hidden');
+        }
+    }
+    
+    handleLayerMenuAction(action) {
+        switch(action) {
+            case 'new-layer':
+                this.createNewLayer();
+                break;
+            case 'duplicate-layer':
+                if (this.layerManager) {
+                    this.layerManager.duplicateLayer(this.currentLayerIndex);
+                }
+                break;
+            case 'delete-layer':
+                this.deleteCurrentLayer();
+                break;
+            case 'scale':
+                this.startTransformMode('scale');
+                break;
+            case 'rotate':
+                this.startTransformMode('rotate');
+                break;
+            case 'skew':
+                this.startTransformMode('skew');
+                break;
+            case 'distort':
+                this.startTransformMode('distort');
+                break;
+            case 'flip-horizontal':
+                if (this.transformManager) {
+                    this.transformManager.flipHorizontal();
+                }
+                break;
+            case 'flip-vertical':
+                if (this.transformManager) {
+                    this.transformManager.flipVertical();
+                }
+                break;
+            case 'rotate-90-cw':
+                if (this.transformManager) {
+                    this.transformManager.rotate90CW();
+                }
+                break;
+            case 'rotate-90-ccw':
+                if (this.transformManager) {
+                    this.transformManager.rotate90CCW();
+                }
+                break;
+            case 'flatten-image':
+                this.flattenImage();
+                break;
+        }
+    }
+    
+    startTransformMode(mode) {
+        const layer = this.layers[this.currentLayerIndex];
+        if (!layer || layer.locked) {
+            this.showStatus('Please select an unlocked layer');
+            return;
+        }
+        
+        this.transformMode = mode;
+        this.showTransformHandles(mode);
+        this.showStatus(`Transform ${mode} mode - Enter to apply, Escape to cancel`);
+    }
+    
+    showTransformHandles(mode) {
+        const handles = document.getElementById('transformHandles');
+        if (!handles) return;
+        
+        handles.classList.remove('hidden');
+        
+        // Show different handles based on mode
+        const cornerHandles = handles.querySelectorAll('[data-handle="tl"], [data-handle="tr"], [data-handle="bl"], [data-handle="br"]');
+        const sideHandles = handles.querySelectorAll('[data-handle="t"], [data-handle="r"], [data-handle="b"], [data-handle="l"]');
+        const rotateHandle = handles.querySelector('[data-handle="rotate"]');
+        
+        // Reset visibility
+        cornerHandles.forEach(h => h.style.display = 'block');
+        sideHandles.forEach(h => h.style.display = 'block');
+        if (rotateHandle) rotateHandle.style.display = 'none';
+        
+        switch(mode) {
+            case 'scale':
+                // Only corner handles for proportional scaling
+                sideHandles.forEach(h => h.style.display = 'none');
+                break;
+            case 'rotate':
+                // Hide all resize handles, show rotate handle
+                cornerHandles.forEach(h => h.style.display = 'none');
+                sideHandles.forEach(h => h.style.display = 'none');
+                if (rotateHandle) rotateHandle.style.display = 'block';
+                break;
+            case 'skew':
+            case 'distort':
+                // Show all handles
+                break;
+        }
+        
+        this.updateTransformHandles();
     }
     
     showImageMenu(e) {

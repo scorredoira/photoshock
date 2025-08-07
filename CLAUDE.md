@@ -29,7 +29,16 @@ Este es un mini clon de Adobe Photoshop 3.0 desarrollado en HTML, CSS y JavaScri
 - **Visibilidad** - Toggle de visibilidad por capa
 - **Opacidad y modos de mezcla** - Control completo por capa
 - **Reordenamiento** - Drag and drop para cambiar orden
-- **Miniaturas en tiempo real** - Las thumbnails se actualizan automáticamente
+- **Miniaturas en tiempo real** - Las thumbnails se actualizan automáticamente mostrando el contenido real
+
+### 🎛️ Sistema de Transformaciones (Photoshop 3.0 Style)
+- **Layer > Transform > Scale** - Redimensionar solo con handles de esquina
+- **Layer > Transform > Rotate** - Rotación con handle central 
+- **Layer > Transform > Skew** - Sesgar con todos los handles
+- **Layer > Transform > Distort** - Distorsión libre
+- **Flip Horizontal/Vertical** - Voltear capas
+- **Rotate 90° CW/CCW** - Rotaciones en ángulos fijos
+- **Enter** para aplicar, **Escape** para cancelar (workflow PS 3.0)
 
 ### ⌨️ Keyboard Shortcuts (Photoshop 3.0 Compatible)
 - **V** - Move Tool
