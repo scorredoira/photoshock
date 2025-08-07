@@ -3,6 +3,15 @@ class ToolsManager {
         this.app = app;
         this.cropArea = null;
         this.selection = null;
+        this.selectionBounds = null;
+        this.originalSelectionBounds = null;
+        this.selectedContent = null;
+        this.hasBeenMoved = false;
+        this.contentPosition = null;
+        this.movingSelection = false;
+        this.isContentMove = false;
+        this.selectionMoveStartX = 0;
+        this.selectionMoveStartY = 0;
         this.movingLayer = false;
         this.moveStartX = 0;
         this.moveStartY = 0;
@@ -193,9 +202,10 @@ class ToolsManager {
         canvas.addEventListener('mousedown', (e) => {
             if (this.app.currentTool !== 'select') return;
 
-            const rect = canvas.getBoundingClientRect();
-            selectStartX = e.clientX - rect.left;
-            selectStartY = e.clientY - rect.top;
+            // Get coordinates relative to canvas wrapper, not canvas
+            const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+            selectStartX = e.clientX - wrapperRect.left;
+            selectStartY = e.clientY - wrapperRect.top;
             selecting = true;
 
             if (this.selection) {
@@ -233,9 +243,10 @@ class ToolsManager {
         canvas.addEventListener('mousemove', (e) => {
             if (!selecting || this.app.currentTool !== 'select') return;
 
-            const rect = canvas.getBoundingClientRect();
-            const currentX = e.clientX - rect.left;
-            const currentY = e.clientY - rect.top;
+            // Get coordinates relative to canvas wrapper, not canvas
+            const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+            const currentX = e.clientX - wrapperRect.left;
+            const currentY = e.clientY - wrapperRect.top;
 
             const x = Math.min(selectStartX, currentX);
             const y = Math.min(selectStartY, currentY);
@@ -251,8 +262,352 @@ class ToolsManager {
         canvas.addEventListener('mouseup', () => {
             if (selecting && this.app.currentTool === 'select') {
                 selecting = false;
+                this.setupSelectionMove();
             }
         });
+    }
+
+    setupSelectionMove() {
+        if (!this.selection) return;
+        
+        // Get selection bounds from the element's current position
+        this.selectionBounds = {
+            x: parseInt(this.selection.style.left),
+            y: parseInt(this.selection.style.top),
+            width: parseInt(this.selection.style.width),
+            height: parseInt(this.selection.style.height)
+        };
+        
+        // Extract selected content from current layer
+        this.extractSelectedContent();
+        
+        // Setup mouse events for moving selection
+        const canvas = this.app.canvas;
+        
+        const mouseDownHandler = (e) => {
+            if (this.app.currentTool !== 'select') return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Check if click is inside selection
+            if (x >= this.selectionBounds.x && x <= this.selectionBounds.x + this.selectionBounds.width &&
+                y >= this.selectionBounds.y && y <= this.selectionBounds.y + this.selectionBounds.height) {
+                
+                this.movingSelection = true;
+                this.isContentMove = e.ctrlKey || e.metaKey; // PS 3.0 behavior
+                
+                if (this.isContentMove) {
+                    // Cmd/Ctrl + drag: Move CONTENT
+                    this.selectionMoveStartX = x - this.contentPosition.x;
+                    this.selectionMoveStartY = y - this.contentPosition.y;
+                } else {
+                    // Normal drag: Move SELECTION RECTANGLE
+                    this.selectionMoveStartX = x - this.selectionBounds.x;
+                    this.selectionMoveStartY = y - this.selectionBounds.y;
+                }
+                
+                canvas.style.cursor = 'move';
+                e.preventDefault();
+            }
+        };
+        
+        const mouseMoveHandler = (e) => {
+            if (!this.movingSelection || this.app.currentTool !== 'select') return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (this.isContentMove) {
+                // Cmd/Ctrl + drag: Move CONTENT and selection rectangle together (PS 3.0 behavior)
+                this.contentPosition.x = x - this.selectionMoveStartX;
+                this.contentPosition.y = y - this.selectionMoveStartY;
+                this.hasBeenMoved = true;
+                
+                // Move the selection rectangle to follow the content
+                this.selectionBounds.x = this.contentPosition.x;
+                this.selectionBounds.y = this.contentPosition.y;
+                this.updateSelectionVisual();
+                
+                // Redraw canvas with moved content
+                this.drawMovingContent();
+            } else {
+                // Normal drag: Move SELECTION RECTANGLE
+                const newX = x - this.selectionMoveStartX;
+                const newY = y - this.selectionMoveStartY;
+                const deltaX = newX - this.selectionBounds.x;
+                const deltaY = newY - this.selectionBounds.y;
+                
+                this.selectionBounds.x = newX;
+                this.selectionBounds.y = newY;
+                
+                // Update visual selection rectangle
+                this.updateSelectionVisual();
+                
+                // If content was moved, move it along with the selection
+                if (this.contentPosition) {
+                    this.contentPosition.x += deltaX;
+                    this.contentPosition.y += deltaY;
+                    this.drawMovingContent();
+                }
+            }
+        };
+        
+        const mouseUpHandler = () => {
+            if (this.movingSelection) {
+                this.movingSelection = false;
+                canvas.style.cursor = 'crosshair';
+                this.applyMovedContent();
+            }
+        };
+        
+        // Remove existing handlers to avoid duplicates
+        canvas.removeEventListener('mousedown', mouseDownHandler);
+        canvas.removeEventListener('mousemove', mouseMoveHandler);
+        canvas.removeEventListener('mouseup', mouseUpHandler);
+        
+        // Add new handlers
+        canvas.addEventListener('mousedown', mouseDownHandler);
+        canvas.addEventListener('mousemove', mouseMoveHandler);
+        canvas.addEventListener('mouseup', mouseUpHandler);
+        
+        // Add keyboard handlers for Enter and Escape
+        const keydownHandler = (e) => {
+            if (!this.selectedContent || this.app.currentTool !== 'select') return;
+            
+            if (e.key === 'Enter') {
+                this.commitSelection();
+                e.preventDefault();
+            } else if (e.key === 'Escape') {
+                this.cancelSelection();
+                e.preventDefault();
+            }
+        };
+        
+        document.addEventListener('keydown', keydownHandler);
+    }
+    
+    extractSelectedContent() {
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (!layer) return;
+        
+        // Store original position for restoration
+        this.originalSelectionBounds = {
+            x: this.selectionBounds.x,
+            y: this.selectionBounds.y,
+            width: this.selectionBounds.width,
+            height: this.selectionBounds.height
+        };
+        
+        const canvas = document.createElement('canvas');
+        canvas.width = this.selectionBounds.width;
+        canvas.height = this.selectionBounds.height;
+        const ctx = canvas.getContext('2d');
+        
+        // Convert wrapper coordinates to canvas coordinates
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
+        const canvasX = this.selectionBounds.x - offsetX;
+        const canvasY = this.selectionBounds.y - offsetY;
+        
+        // Extract the selected area from the layer
+        ctx.drawImage(
+            layer.canvas,
+            canvasX - layer.x, canvasY - layer.y,
+            this.selectionBounds.width, this.selectionBounds.height,
+            0, 0,
+            this.selectionBounds.width, this.selectionBounds.height
+        );
+        
+        this.selectedContent = canvas;
+        this.hasBeenMoved = false; // Track if selection has actually been moved
+        
+        // Immediately clear the area to create the gap (PS 3.0 behavior)
+        this.clearOriginalArea();
+        
+        // Initialize content position to selection bounds
+        this.contentPosition = {
+            x: this.selectionBounds.x,
+            y: this.selectionBounds.y
+        };
+        
+        // Redraw to show the gap
+        this.drawMovingContent();
+    }
+    
+    drawMovingContent() {
+        if (!this.selectedContent) return;
+        
+        // Redraw the canvas
+        this.app.renderCanvas();
+        
+        // Convert wrapper coordinates to canvas coordinates for drawing
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
+        const drawPos = this.contentPosition || this.selectionBounds;
+        const canvasDrawX = drawPos.x - offsetX;
+        const canvasDrawY = drawPos.y - offsetY;
+        
+        // Draw the moving content on top at the new position
+        const ctx = this.app.ctx;
+        ctx.drawImage(
+            this.selectedContent,
+            canvasDrawX, canvasDrawY
+        );
+    }
+    
+    applyMovedContent() {
+        if (!this.selectedContent) return;
+        
+        // Just stop the movement, keep selection active
+        // Content is already being drawn by drawMovingContent()
+        // User can press Enter to permanently apply or Escape to cancel
+        this.movingSelection = false;
+    }
+    
+    commitSelection() {
+        if (!this.selectedContent) return;
+        
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (!layer) return;
+        
+        // Convert wrapper coordinates to canvas coordinates for final placement
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
+        const finalCanvasX = this.contentPosition.x - offsetX;
+        const finalCanvasY = this.contentPosition.y - offsetY;
+        
+        // Draw the content back to the layer at final position
+        const layerCtx = layer.canvas.getContext('2d');
+        layerCtx.drawImage(
+            this.selectedContent,
+            finalCanvasX - layer.x, 
+            finalCanvasY - layer.y
+        );
+        
+        // Save history and update
+        this.app.saveHistory();
+        this.app.renderCanvas();
+        
+        // Clear selection
+        this.clearSelection();
+    }
+    
+    clearOriginalArea() {
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (!layer) return;
+        
+        // Convert wrapper coordinates to canvas coordinates
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
+        const canvasX = this.originalSelectionBounds.x - offsetX;
+        const canvasY = this.originalSelectionBounds.y - offsetY;
+        
+        // Clear the selected area from the original layer
+        const layerCtx = layer.canvas.getContext('2d');
+        layerCtx.clearRect(
+            canvasX - layer.x, canvasY - layer.y,
+            this.originalSelectionBounds.width, this.originalSelectionBounds.height
+        );
+        
+        this.app.renderCanvas();
+    }
+    
+    updateSelectionVisual() {
+        if (!this.selection || !this.selectionBounds) return;
+        
+        // Update the selection rectangle position (relative to canvas wrapper)
+        this.selection.style.left = this.selectionBounds.x + 'px';
+        this.selection.style.top = this.selectionBounds.y + 'px';
+        this.selection.style.width = this.selectionBounds.width + 'px';
+        this.selection.style.height = this.selectionBounds.height + 'px';
+    }
+    
+    clearSelection() {
+        if (this.selection) {
+            this.selection.remove();
+            this.selection = null;
+        }
+        this.selectionBounds = null;
+        this.originalSelectionBounds = null;
+        this.selectedContent = null;
+        this.hasBeenMoved = false;
+        this.contentPosition = null;
+        this.isContentMove = false;
+        this.movingSelection = false;
+    }
+    
+    moveSelectionByKeyboard(deltaX, deltaY, moveContent = false) {
+        if (!this.selectionBounds || !this.selectedContent) return;
+        
+        if (moveContent) {
+            // Cmd/Ctrl + arrows: Move CONTENT and selection rectangle together (PS 3.0 behavior)
+            this.contentPosition.x += deltaX;
+            this.contentPosition.y += deltaY;
+            this.hasBeenMoved = true;
+            
+            // Move the selection rectangle to follow the content
+            this.selectionBounds.x = this.contentPosition.x;
+            this.selectionBounds.y = this.contentPosition.y;
+            this.updateSelectionVisual();
+            
+            // Redraw with moved content
+            this.drawMovingContent();
+        } else {
+            // Normal arrows: Move SELECTION RECTANGLE (PS 3.0 behavior)
+            this.selectionBounds.x += deltaX;
+            this.selectionBounds.y += deltaY;
+            
+            // Also move original bounds for restoration
+            if (this.originalSelectionBounds) {
+                this.originalSelectionBounds.x += deltaX;
+                this.originalSelectionBounds.y += deltaY;
+            }
+            
+            // Update visual selection rectangle
+            this.updateSelectionVisual();
+            
+            // If content was moved, move it along with the selection
+            if (this.contentPosition) {
+                this.contentPosition.x += deltaX;
+                this.contentPosition.y += deltaY;
+                this.drawMovingContent();
+            }
+        }
+    }
+    
+    cancelSelection() {
+        if (!this.selectedContent || !this.originalSelectionBounds) return;
+        
+        // Restore the original content to its original position
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (layer && this.hasBeenMoved) {
+            const layerCtx = layer.canvas.getContext('2d');
+            
+            // Restore to original position
+            layerCtx.drawImage(
+                this.selectedContent,
+                this.originalSelectionBounds.x - layer.x, 
+                this.originalSelectionBounds.y - layer.y
+            );
+        }
+        
+        this.app.renderCanvas();
+        this.clearSelection();
     }
 
     setupZoomTool() {

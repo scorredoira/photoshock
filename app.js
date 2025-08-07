@@ -66,8 +66,7 @@ class PhotoshopApp {
         this.updateToolProperties();
         this.initializeColors();
         
-        // Setup autosave
-        this.setupAutosave();
+        // Autosave disabled - manual save only with Ctrl+S
     }
     
     setupCanvas() {
@@ -292,6 +291,35 @@ class PhotoshopApp {
                             this.startTransform();
                         }
                         break;
+                }
+            }
+            
+            // Handle arrow keys for moving selection (PS 3.0 style)
+            if (this.toolsManager && this.toolsManager.selectionBounds && this.currentTool === 'select') {
+                let moved = false;
+                const isContentMove = e.ctrlKey || e.metaKey;
+                
+                switch(e.key) {
+                    case 'ArrowUp':
+                        this.toolsManager.moveSelectionByKeyboard(0, -1, isContentMove);
+                        moved = true;
+                        break;
+                    case 'ArrowDown':
+                        this.toolsManager.moveSelectionByKeyboard(0, 1, isContentMove);
+                        moved = true;
+                        break;
+                    case 'ArrowLeft':
+                        this.toolsManager.moveSelectionByKeyboard(-1, 0, isContentMove);
+                        moved = true;
+                        break;
+                    case 'ArrowRight':
+                        this.toolsManager.moveSelectionByKeyboard(1, 0, isContentMove);
+                        moved = true;
+                        break;
+                }
+                if (moved) {
+                    e.preventDefault();
+                    return;
                 }
             } else {
                 switch(e.key.toLowerCase()) {
@@ -1106,9 +1134,6 @@ class PhotoshopApp {
         }
         
         this.updateHistoryList();
-        
-        // Mark as changed for next autosave
-        this.hasChanges = true;
     }
     
     cloneCanvas(originalCanvas) {
