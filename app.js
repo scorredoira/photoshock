@@ -231,6 +231,13 @@ class PhotoshopApp {
         document.getElementById('fileMenu').addEventListener('click', (e) => {
             this.showFileMenu(e);
         });
+        
+        // Image menu
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('menu-item') && e.target.textContent === 'Image') {
+                this.showImageMenu(e);
+            }
+        });
     }
     
     setupKeyboardShortcuts() {
@@ -747,6 +754,42 @@ class PhotoshopApp {
         this.canvas.style.cursor = cursors[this.currentTool] || 'default';
     }
     
+    generateLayerThumbnail(layer) {
+        const thumbnailSize = 24;
+        const thumbnailCanvas = document.createElement('canvas');
+        thumbnailCanvas.width = thumbnailSize;
+        thumbnailCanvas.height = thumbnailSize;
+        const thumbCtx = thumbnailCanvas.getContext('2d');
+        
+        // Check if layer has any visible content
+        const layerCtx = layer.canvas.getContext('2d');
+        const imageData = layerCtx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+        let hasContent = false;
+        
+        for (let i = 3; i < imageData.data.length; i += 4) {
+            if (imageData.data[i] > 0) {
+                hasContent = true;
+                break;
+            }
+        }
+        
+        if (hasContent) {
+            // Calculate scaling to fit the layer content into thumbnail
+            const scale = Math.min(thumbnailSize / layer.canvas.width, thumbnailSize / layer.canvas.height);
+            const scaledWidth = layer.canvas.width * scale;
+            const scaledHeight = layer.canvas.height * scale;
+            
+            // Center the image in the thumbnail
+            const offsetX = (thumbnailSize - scaledWidth) / 2;
+            const offsetY = (thumbnailSize - scaledHeight) / 2;
+            
+            // Draw the layer content scaled down
+            thumbCtx.drawImage(layer.canvas, offsetX, offsetY, scaledWidth, scaledHeight);
+        }
+        
+        return thumbnailCanvas.toDataURL();
+    }
+    
     updateLayersList() {
         const list = document.getElementById('layersList');
         list.innerHTML = '';
@@ -759,9 +802,12 @@ class PhotoshopApp {
                 item.classList.add('active');
             }
             
+            // Generate thumbnail for this layer
+            const thumbnailDataURL = this.generateLayerThumbnail(layer);
+            
             item.innerHTML = `
                 <div class="layer-visibility ${layer.visible ? 'visible' : ''}" data-index="${index}"></div>
-                <div class="layer-thumbnail"></div>
+                <div class="layer-thumbnail" style="background-image: url('${thumbnailDataURL}')"></div>
                 <div class="layer-name">${layer.name}</div>
             `;
             
@@ -897,98 +943,140 @@ class PhotoshopApp {
     }
     
     startLayerRename(layerIndex, nameElement) {
-        alert('startLayerRename called!'); // DEBUG
-        console.log('nameElement:', nameElement);
-        console.log('nameElement parent:', nameElement.parentNode);
-        
         const layer = this.layers[layerIndex];
         if (!layer) return;
         
-        // Check if already in rename mode
-        if (nameElement.querySelector('input')) {
-            return;
-        }
-        
-        // Store original content
-        const originalText = nameElement.textContent;
-        console.log('Original text:', originalText);
-        
-        // Create input field
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.value = layer.name;
-        input.className = 'layer-rename-input';
-        input.style.cssText = `
-            width: 100%;
-            background: #fff !important;
-            border: 2px solid #ff0000 !important;
-            padding: 2px 4px;
-            font-size: 12px;
-            color: #000 !important;
-            outline: none;
-            box-sizing: border-box;
-            font-family: inherit;
-        `;
-        
-        // Replace the text content with the input
-        console.log('About to replace innerHTML');
-        nameElement.innerHTML = '';
-        nameElement.appendChild(input);
-        console.log('Input added to nameElement');
-        console.log('nameElement after adding input:', nameElement);
-        console.log('nameElement innerHTML:', nameElement.innerHTML);
-        
-        // Make nameElement very visible for debugging and override CSS
-        nameElement.style.backgroundColor = '#00ff00';
-        nameElement.style.border = '3px solid #ff00ff';
-        nameElement.style.overflow = 'visible';
-        nameElement.style.whiteSpace = 'normal';
-        nameElement.style.height = 'auto';
-        nameElement.style.minHeight = '20px';
-        
-        // Select all text and focus
-        setTimeout(() => {
-            input.select();
-            input.focus();
-            console.log('Input focused');
-        }, 10);
-        
-        // Handle input events
-        const finishRename = (save = true) => {
-            if (save && input.value.trim() !== '') {
-                layer.name = input.value.trim();
+        this.showRenameModal(layer.name, (newName) => {
+            if (newName && newName.trim() !== '') {
+                layer.name = newName.trim();
+                this.updateLayersList();
                 this.saveHistory();
             }
-            
-            // Restore original text content
-            nameElement.innerHTML = layer.name;
-            
-            // Re-add the double click handler to the restored element
-            nameElement.addEventListener('dblclick', (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                this.startLayerRename(layerIndex, nameElement);
-            });
+        });
+    }
+    
+    showRenameModal(currentName, onConfirm) {
+        // Create modal overlay
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+        `;
+        
+        // Create modal dialog
+        const modal = document.createElement('div');
+        modal.className = 'rename-modal';
+        modal.style.cssText = `
+            background: linear-gradient(to bottom, #d0d0d0, #b8b8b8);
+            border: 2px outset #c0c0c0;
+            box-shadow: 4px 4px 8px rgba(0, 0, 0, 0.5);
+            padding: 0;
+            min-width: 300px;
+            font-family: 'Segoe UI', sans-serif;
+        `;
+        
+        // Create modal content
+        modal.innerHTML = `
+            <div style="
+                background: linear-gradient(to bottom, #4a90d9, #3670b8);
+                color: white;
+                padding: 8px 12px;
+                font-size: 13px;
+                font-weight: bold;
+                border-bottom: 1px solid #2050a0;
+            ">Rename Layer</div>
+            <div style="padding: 20px;">
+                <div style="margin-bottom: 10px; color: #000; font-size: 12px;">Layer name:</div>
+                <input type="text" id="renameInput" value="${currentName}" style="
+                    width: 100%;
+                    padding: 4px 6px;
+                    border: 2px inset #c0c0c0;
+                    font-size: 12px;
+                    background: white;
+                    color: black;
+                    box-sizing: border-box;
+                ">
+                <div style="margin-top: 16px; text-align: right;">
+                    <button id="renameCancel" style="
+                        margin-right: 8px;
+                        padding: 4px 16px;
+                        border: 2px outset #c0c0c0;
+                        background: linear-gradient(to bottom, #e0e0e0, #c0c0c0);
+                        color: black;
+                        font-size: 11px;
+                        cursor: pointer;
+                    ">Cancel</button>
+                    <button id="renameOK" style="
+                        padding: 4px 16px;
+                        border: 2px outset #c0c0c0;
+                        background: linear-gradient(to bottom, #e0e0e0, #c0c0c0);
+                        color: black;
+                        font-size: 11px;
+                        cursor: pointer;
+                        font-weight: bold;
+                    ">OK</button>
+                </div>
+            </div>
+        `;
+        
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+        
+        // Get elements
+        const input = modal.querySelector('#renameInput');
+        const okBtn = modal.querySelector('#renameOK');
+        const cancelBtn = modal.querySelector('#renameCancel');
+        
+        // Focus and select text
+        setTimeout(() => {
+            input.focus();
+            input.select();
+        }, 10);
+        
+        // Close modal function
+        const closeModal = (confirm = false) => {
+            if (confirm) {
+                onConfirm(input.value);
+            }
+            overlay.remove();
         };
         
-        // Save on Enter or blur
+        // Event handlers
+        okBtn.addEventListener('click', () => closeModal(true));
+        cancelBtn.addEventListener('click', () => closeModal(false));
+        
+        // Button hover effects
+        [okBtn, cancelBtn].forEach(btn => {
+            btn.addEventListener('mouseenter', () => {
+                btn.style.background = 'linear-gradient(to bottom, #f0f0f0, #d0d0d0)';
+            });
+            btn.addEventListener('mouseleave', () => {
+                btn.style.background = 'linear-gradient(to bottom, #e0e0e0, #c0c0c0)';
+            });
+        });
+        
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
-                e.preventDefault();
-                finishRename(true);
+                closeModal(true);
             } else if (e.key === 'Escape') {
-                e.preventDefault();
-                finishRename(false);
+                closeModal(false);
             }
         });
         
-        input.addEventListener('blur', () => {
-            finishRename(true);
-        });
-        
-        // Prevent layer selection when clicking input
-        input.addEventListener('click', (e) => {
-            e.stopPropagation();
+        // Close on overlay click
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) {
+                closeModal(false);
+            }
         });
     }
     
@@ -1411,23 +1499,20 @@ class PhotoshopApp {
             this.historyStep = -1;
             this.zoom = 1;
             
-            // Create new canvas
-            const width = prompt('Canvas width:', '800') || '800';
-            const height = prompt('Canvas height:', '600') || '600';
-            
-            this.canvas.width = parseInt(width);
-            this.canvas.height = parseInt(height);
+            // Create new canvas - default 800x800
+            this.canvas.width = 800;
+            this.canvas.height = 800;
             
             this.createInitialLayer();
             this.updateLayersList();
             this.renderCanvas();
             
-            document.getElementById('canvasWidth').textContent = width;
-            document.getElementById('canvasHeight').textContent = height;
+            document.getElementById('canvasWidth').textContent = 800;
+            document.getElementById('canvasHeight').textContent = 800;
             document.getElementById('zoomLevel').textContent = '100%';
             this.canvas.style.transform = 'scale(1)';
             
-            this.showStatus('New project created');
+            this.showStatus('New project created (800x800)');
         }
     }
     
@@ -1440,6 +1525,379 @@ class PhotoshopApp {
         });
         
         this.showStatus(`Exported ${this.layers.length} layers`);
+    }
+    
+    showImageMenu(e) {
+        const imageMenu = document.createElement('div');
+        imageMenu.className = 'context-menu';
+        imageMenu.style.left = e.target.offsetLeft + 'px';
+        imageMenu.style.top = (e.target.offsetTop + e.target.offsetHeight) + 'px';
+        
+        imageMenu.innerHTML = `
+            <div class="menu-option" data-action="canvas-size">Canvas Size...</div>
+            <div class="menu-option" data-action="image-size">Image Size...</div>
+            <div class="menu-separator"></div>
+            <div class="menu-option" data-action="crop-to-selection">Crop to Selection</div>
+            <div class="menu-option" data-action="trim">Trim</div>
+            <div class="menu-separator"></div>
+            <div class="menu-option" data-action="rotate-90-cw">Rotate 90° CW</div>
+            <div class="menu-option" data-action="rotate-90-ccw">Rotate 90° CCW</div>
+            <div class="menu-option" data-action="rotate-180">Rotate 180°</div>
+            <div class="menu-separator"></div>
+            <div class="menu-option" data-action="flip-horizontal">Flip Horizontal</div>
+            <div class="menu-option" data-action="flip-vertical">Flip Vertical</div>
+        `;
+        
+        document.body.appendChild(imageMenu);
+        
+        imageMenu.querySelectorAll('.menu-option').forEach(option => {
+            option.addEventListener('click', () => {
+                this.handleImageMenuAction(option.dataset.action);
+                imageMenu.remove();
+            });
+        });
+        
+        setTimeout(() => {
+            document.addEventListener('click', () => imageMenu.remove(), { once: true });
+        }, 10);
+    }
+    
+    handleImageMenuAction(action) {
+        switch(action) {
+            case 'canvas-size':
+                this.showCanvasSizeDialog();
+                break;
+            case 'image-size':
+                this.showImageSizeDialog();
+                break;
+            case 'crop-to-selection':
+                this.showStatus('Crop to Selection not yet implemented');
+                break;
+            case 'trim':
+                this.trimCanvas();
+                break;
+            case 'rotate-90-cw':
+                this.rotateCanvas(90);
+                break;
+            case 'rotate-90-ccw':
+                this.rotateCanvas(-90);
+                break;
+            case 'rotate-180':
+                this.rotateCanvas(180);
+                break;
+            case 'flip-horizontal':
+                this.flipCanvas('horizontal');
+                break;
+            case 'flip-vertical':
+                this.flipCanvas('vertical');
+                break;
+        }
+    }
+    
+    showCanvasSizeDialog() {
+        const currentWidth = this.canvas.width;
+        const currentHeight = this.canvas.height;
+        
+        this.showResizeModal('Canvas Size', currentWidth, currentHeight, (width, height, anchor) => {
+            this.resizeCanvas(width, height, anchor);
+        });
+    }
+    
+    showImageSizeDialog() {
+        const currentWidth = this.canvas.width;
+        const currentHeight = this.canvas.height;
+        
+        this.showResizeModal('Image Size', currentWidth, currentHeight, (width, height) => {
+            this.resizeImage(width, height);
+        });
+    }
+    
+    showResizeModal(title, currentWidth, currentHeight, onConfirm) {
+        // Create modal overlay
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+        `;
+        
+        // Create modal dialog
+        const modal = document.createElement('div');
+        modal.className = 'resize-modal';
+        modal.style.cssText = `
+            background: linear-gradient(to bottom, #d0d0d0, #b8b8b8);
+            border: 2px outset #c0c0c0;
+            box-shadow: 4px 4px 8px rgba(0, 0, 0, 0.5);
+            padding: 0;
+            min-width: 350px;
+            font-family: 'Segoe UI', sans-serif;
+        `;
+        
+        const isCanvasSize = title === 'Canvas Size';
+        
+        // Create modal content
+        modal.innerHTML = `
+            <div style="
+                background: linear-gradient(to bottom, #4a90d9, #3670b8);
+                color: white;
+                padding: 8px 12px;
+                font-size: 13px;
+                font-weight: bold;
+                border-bottom: 1px solid #2050a0;
+            ">${title}</div>
+            <div style="padding: 20px;">
+                <div style="display: flex; align-items: center; margin-bottom: 12px;">
+                    <div style="width: 60px; color: #000; font-size: 12px;">Width:</div>
+                    <input type="number" id="widthInput" value="${currentWidth}" min="1" max="5000" style="
+                        width: 80px;
+                        padding: 4px 6px;
+                        border: 2px inset #c0c0c0;
+                        font-size: 12px;
+                        background: white;
+                        color: black;
+                        margin-right: 8px;
+                    ">
+                    <span style="color: #000; font-size: 12px;">pixels</span>
+                </div>
+                <div style="display: flex; align-items: center; margin-bottom: 16px;">
+                    <div style="width: 60px; color: #000; font-size: 12px;">Height:</div>
+                    <input type="number" id="heightInput" value="${currentHeight}" min="1" max="5000" style="
+                        width: 80px;
+                        padding: 4px 6px;
+                        border: 2px inset #c0c0c0;
+                        font-size: 12px;
+                        background: white;
+                        color: black;
+                        margin-right: 8px;
+                    ">
+                    <span style="color: #000; font-size: 12px;">pixels</span>
+                </div>
+                ${isCanvasSize ? `
+                    <div style="margin-bottom: 16px;">
+                        <div style="color: #000; font-size: 12px; margin-bottom: 8px;">Anchor:</div>
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; width: 90px;">
+                            <button type="button" class="anchor-btn" data-anchor="top-left" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">↖</button>
+                            <button type="button" class="anchor-btn" data-anchor="top" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">↑</button>
+                            <button type="button" class="anchor-btn" data-anchor="top-right" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">↗</button>
+                            <button type="button" class="anchor-btn" data-anchor="left" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">←</button>
+                            <button type="button" class="anchor-btn active" data-anchor="center" style="width: 28px; height: 28px; border: 1px inset #c0c0c0; background: #b0b0b0; cursor: pointer;">●</button>
+                            <button type="button" class="anchor-btn" data-anchor="right" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">→</button>
+                            <button type="button" class="anchor-btn" data-anchor="bottom-left" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">↙</button>
+                            <button type="button" class="anchor-btn" data-anchor="bottom" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">↓</button>
+                            <button type="button" class="anchor-btn" data-anchor="bottom-right" style="width: 28px; height: 28px; border: 1px outset #c0c0c0; background: #e0e0e0; cursor: pointer;">↘</button>
+                        </div>
+                    </div>
+                ` : ''}
+                <div style="margin-top: 16px; text-align: right;">
+                    <button id="resizeCancel" style="
+                        margin-right: 8px;
+                        padding: 4px 16px;
+                        border: 2px outset #c0c0c0;
+                        background: linear-gradient(to bottom, #e0e0e0, #c0c0c0);
+                        color: black;
+                        font-size: 11px;
+                        cursor: pointer;
+                    ">Cancel</button>
+                    <button id="resizeOK" style="
+                        padding: 4px 16px;
+                        border: 2px outset #c0c0c0;
+                        background: linear-gradient(to bottom, #e0e0e0, #c0c0c0);
+                        color: black;
+                        font-size: 11px;
+                        cursor: pointer;
+                        font-weight: bold;
+                    ">OK</button>
+                </div>
+            </div>
+        `;
+        
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+        
+        // Get elements
+        const widthInput = modal.querySelector('#widthInput');
+        const heightInput = modal.querySelector('#heightInput');
+        const okBtn = modal.querySelector('#resizeOK');
+        const cancelBtn = modal.querySelector('#resizeCancel');
+        let selectedAnchor = 'center';
+        
+        // Anchor selection for canvas size
+        if (isCanvasSize) {
+            const anchorBtns = modal.querySelectorAll('.anchor-btn');
+            anchorBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    anchorBtns.forEach(b => {
+                        b.style.border = '1px outset #c0c0c0';
+                        b.style.background = '#e0e0e0';
+                        b.classList.remove('active');
+                    });
+                    btn.style.border = '1px inset #c0c0c0';
+                    btn.style.background = '#b0b0b0';
+                    btn.classList.add('active');
+                    selectedAnchor = btn.dataset.anchor;
+                });
+            });
+        }
+        
+        // Focus width input
+        setTimeout(() => {
+            widthInput.focus();
+            widthInput.select();
+        }, 10);
+        
+        // Close modal function
+        const closeModal = (confirm = false) => {
+            if (confirm) {
+                const width = parseInt(widthInput.value);
+                const height = parseInt(heightInput.value);
+                if (width > 0 && height > 0) {
+                    onConfirm(width, height, selectedAnchor);
+                }
+            }
+            overlay.remove();
+        };
+        
+        // Event handlers
+        okBtn.addEventListener('click', () => closeModal(true));
+        cancelBtn.addEventListener('click', () => closeModal(false));
+        
+        // Button hover effects
+        [okBtn, cancelBtn].forEach(btn => {
+            btn.addEventListener('mouseenter', () => {
+                btn.style.background = 'linear-gradient(to bottom, #f0f0f0, #d0d0d0)';
+            });
+            btn.addEventListener('mouseleave', () => {
+                btn.style.background = 'linear-gradient(to bottom, #e0e0e0, #c0c0c0)';
+            });
+        });
+        
+        [widthInput, heightInput].forEach(input => {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    closeModal(true);
+                } else if (e.key === 'Escape') {
+                    closeModal(false);
+                }
+            });
+        });
+        
+        // Close on overlay click
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) {
+                closeModal(false);
+            }
+        });
+    }
+    
+    resizeCanvas(newWidth, newHeight, anchor = 'center') {
+        const oldWidth = this.canvas.width;
+        const oldHeight = this.canvas.height;
+        
+        // Calculate offset based on anchor
+        let offsetX = 0;
+        let offsetY = 0;
+        
+        switch(anchor) {
+            case 'top-left':
+                offsetX = 0;
+                offsetY = 0;
+                break;
+            case 'top':
+                offsetX = (newWidth - oldWidth) / 2;
+                offsetY = 0;
+                break;
+            case 'top-right':
+                offsetX = newWidth - oldWidth;
+                offsetY = 0;
+                break;
+            case 'left':
+                offsetX = 0;
+                offsetY = (newHeight - oldHeight) / 2;
+                break;
+            case 'center':
+                offsetX = (newWidth - oldWidth) / 2;
+                offsetY = (newHeight - oldHeight) / 2;
+                break;
+            case 'right':
+                offsetX = newWidth - oldWidth;
+                offsetY = (newHeight - oldHeight) / 2;
+                break;
+            case 'bottom-left':
+                offsetX = 0;
+                offsetY = newHeight - oldHeight;
+                break;
+            case 'bottom':
+                offsetX = (newWidth - oldWidth) / 2;
+                offsetY = newHeight - oldHeight;
+                break;
+            case 'bottom-right':
+                offsetX = newWidth - oldWidth;
+                offsetY = newHeight - oldHeight;
+                break;
+        }
+        
+        // Resize canvas
+        this.canvas.width = newWidth;
+        this.canvas.height = newHeight;
+        
+        // Adjust all layers
+        this.layers.forEach(layer => {
+            layer.x += offsetX;
+            layer.y += offsetY;
+        });
+        
+        this.saveHistory();
+        this.renderCanvas();
+        
+        document.getElementById('canvasWidth').textContent = newWidth;
+        document.getElementById('canvasHeight').textContent = newHeight;
+        
+        this.showStatus(`Canvas resized to ${newWidth}x${newHeight}`);
+    }
+    
+    resizeImage(newWidth, newHeight) {
+        const oldWidth = this.canvas.width;
+        const oldHeight = this.canvas.height;
+        
+        const scaleX = newWidth / oldWidth;
+        const scaleY = newHeight / oldHeight;
+        
+        // Resize canvas
+        this.canvas.width = newWidth;
+        this.canvas.height = newHeight;
+        
+        // Scale all layers
+        this.layers.forEach(layer => {
+            // Create new scaled canvas for the layer
+            const scaledCanvas = document.createElement('canvas');
+            scaledCanvas.width = layer.canvas.width * scaleX;
+            scaledCanvas.height = layer.canvas.height * scaleY;
+            const ctx = scaledCanvas.getContext('2d');
+            
+            ctx.drawImage(layer.canvas, 0, 0, scaledCanvas.width, scaledCanvas.height);
+            
+            layer.canvas = scaledCanvas;
+            layer.x *= scaleX;
+            layer.y *= scaleY;
+            layer.width = scaledCanvas.width;
+            layer.height = scaledCanvas.height;
+        });
+        
+        this.saveHistory();
+        this.renderCanvas();
+        
+        document.getElementById('canvasWidth').textContent = newWidth;
+        document.getElementById('canvasHeight').textContent = newHeight;
+        
+        this.showStatus(`Image resized to ${newWidth}x${newHeight}`);
     }
     
     startTransform() {

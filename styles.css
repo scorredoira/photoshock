@@ -55,27 +55,29 @@ body {
     box-shadow: 1px 0 0 #fff inset;
 }
 
-.tool-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 4px 0;
-    border-bottom: 1px solid #909090;
+.tools-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    padding: 2px;
+    width: 100%;
 }
 
 .tool {
     width: 100%;
-    height: 32px;
+    height: 28px;
     border: 1px solid #808080;
     background: linear-gradient(to bottom, #f0f0f0, #d0d0d0);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    font-size: 14px;
     color: #000;
     box-shadow: 1px 1px 0 #fff inset, -1px -1px 0 #606060 inset;
-    border-radius: 2px;
+    border-radius: 1px;
+    margin: 0;
+    padding: 0;
 }
 
 .tool:hover {
@@ -84,8 +86,10 @@ body {
 
 .tool:active,
 .tool.active {
-    background: linear-gradient(to bottom, #b0b0b0, #d0d0d0);
-    box-shadow: -1px -1px 0 #606060 inset, 1px 1px 0 #fff inset;
+    background: linear-gradient(to bottom, #a0a0a0, #c0c0c0);
+    box-shadow: -1px -1px 0 #404040 inset, -2px -2px 0 #606060 inset, 1px 1px 0 #e0e0e0 inset;
+    border-color: #404040;
+    transform: translateY(1px) translateX(1px);
 }
 
 .tool-icon {
@@ -93,8 +97,8 @@ body {
 }
 
 .color-picker-container {
-    margin-top: auto;
-    padding: 12px 4px;
+    margin-top: 8px;
+    padding: 8px 4px;
 }
 
 .color-boxes {
