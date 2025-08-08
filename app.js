@@ -713,7 +713,41 @@ class PhotoshopApp {
     async pasteFromClipboard() {
         // First check for internal clipboard (selection)
         if (this.clipboard && this.clipboard.type === 'selection') {
-            this.createLayerFromCanvas(this.clipboard.canvas, 'Pasted Selection', this.clipboard.x, this.clipboard.y);
+            // Calculate a small offset for visibility (10 pixels)
+            const offsetX = 10;
+            const offsetY = 10;
+            const pasteX = this.clipboard.x + offsetX;
+            const pasteY = this.clipboard.y + offsetY;
+            
+            // Create the new layer at the slightly offset position
+            this.createLayerFromCanvas(this.clipboard.canvas, 'Pasted Selection', pasteX, pasteY);
+            
+            // Automatically switch to selection tool and create selection for the new layer
+            this.selectTool('select');
+            
+            // Create a selection for the pasted content
+            if (this.toolsManager) {
+                this.toolsManager.selectionBounds = {
+                    x: pasteX,
+                    y: pasteY,
+                    width: this.clipboard.width,
+                    height: this.clipboard.height
+                };
+                
+                // Store the content of the new selection
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = this.clipboard.width;
+                tempCanvas.height = this.clipboard.height;
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCtx.drawImage(this.clipboard.canvas, 0, 0);
+                this.toolsManager.selectedContent = tempCanvas;
+                
+                // Update the transform handles
+                if (this.toolsManager.updateSelectionHandles) {
+                    this.toolsManager.updateSelectionHandles();
+                }
+            }
+            
             this.showStatus(`Pasted selection as new layer (${this.clipboard.width}×${this.clipboard.height})`);
             return;
         }
@@ -818,15 +852,109 @@ class PhotoshopApp {
     }
     
     loadImageFile(file) {
+        console.log('Loading image file:', file.name);
         const reader = new FileReader();
         reader.onload = (e) => {
             const img = new Image();
             img.onload = () => {
-                this.createLayerFromImage(img, file.name);
+                console.log('Image loaded, calling resetAndLoadImage');
+                // Reset everything when loading a new image
+                this.resetAndLoadImage(img, file.name);
             };
             img.src = e.target.result;
         };
         reader.readAsDataURL(file);
+    }
+    
+    resetAndLoadImage(img, name) {
+        console.log('resetAndLoadImage called with:', name, img.width, 'x', img.height);
+        console.log('Layers before reset:', this.layers.length);
+        
+        // Clear the main canvas first
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        // Reset all state
+        this.layers = [];
+        this.currentLayerIndex = 0;
+        this.history = [];
+        this.historyStep = -1;
+        this.zoom = 1;
+        this.hasChanges = false;
+        this.clipboard = null; // Clear clipboard too
+        
+        // Cancel any active text editor
+        if (this.activeTextEditor) {
+            this.cancelTextEdit();
+        }
+        
+        // Reset tool state
+        if (this.toolsManager) {
+            this.toolsManager.cancelSelection();
+            this.toolsManager.clearCropArea();
+        }
+        
+        // Hide transform handles if visible
+        const transformHandles = document.getElementById('transformHandles');
+        if (transformHandles) {
+            transformHandles.classList.add('hidden');
+        }
+        
+        // Adjust canvas size to match image
+        this.canvas.width = img.width;
+        this.canvas.height = img.height;
+        
+        // Clear again after resize to ensure it's clean
+        this.ctx.fillStyle = 'white';
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        // Update canvas dimensions display
+        document.getElementById('canvasWidth').textContent = img.width;
+        document.getElementById('canvasHeight').textContent = img.height;
+        
+        // Create the layer with the image
+        const layer = {
+            id: Date.now(),
+            name: name || 'Background',
+            canvas: document.createElement('canvas'),
+            visible: true,
+            opacity: 100,
+            blendMode: 'normal',
+            locked: false,
+            x: 0,
+            y: 0,
+            width: img.width,
+            height: img.height,
+            rotation: 0,
+            scale: { x: 1, y: 1 }
+        };
+        
+        layer.canvas.width = img.width;
+        layer.canvas.height = img.height;
+        const ctx = layer.canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        
+        this.layers = [layer]; // Ensure it's a new array with only this layer
+        this.currentLayerIndex = 0;
+        
+        // Reset zoom
+        this.setZoom(1);
+        
+        // Reset scroll position
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        canvasWrapper.scrollLeft = 0;
+        canvasWrapper.scrollTop = 0;
+        
+        // Update UI - order matters here
+        this.renderCanvas();  // Render first to show the new image
+        this.updateLayersList();
+        this.updateHistoryList();
+        this.saveHistory();
+        this.updateNavigator();
+        
+        console.log('Layers after reset:', this.layers.length);
+        console.log('Reset complete!');
+        
+        this.showStatus(`Loaded image: ${name} (${img.width}×${img.height})`);
     }
     
     createLayerFromImage(img, name) {
