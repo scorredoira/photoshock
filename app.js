@@ -1269,10 +1269,9 @@ class PhotoshopApp {
         const canvasWrapper = document.getElementById('canvasWrapper');
         
         if (e.target === canvas) {
-            // Only drag if Cmd/Ctrl is pressed, otherwise just reposition
-            if (e.metaKey || e.ctrlKey) {
-                this.startTextDrag(e);
-            } else {
+            // For canvas clicks, we only handle normal repositioning here
+            // Cmd+drag is handled in handleMouseDown
+            if (!(e.metaKey || e.ctrlKey)) {
                 // Simple repositioning without drag
                 const rect = canvas.getBoundingClientRect();
                 const zoom = this.zoom || 1;
