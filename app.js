@@ -174,6 +174,10 @@ class PhotoshopApp {
                 this.toolSettings.brush.color = e.target.value;
                 this.toolSettings.text.color = e.target.value;
                 document.getElementById('fgColor').style.background = e.target.value;
+                // Update text preview in real time
+                if (this.activeTextEditor) {
+                    this.renderTextPreview();
+                }
             }
         });
         
@@ -229,18 +233,40 @@ class PhotoshopApp {
         
         document.getElementById('fontFamily').addEventListener('change', (e) => {
             this.toolSettings.text.font = e.target.value;
+            // Update text preview in real time
+            if (this.activeTextEditor) {
+                this.renderTextPreview();
+                this.updateTextCursor();
+            }
         });
         
         document.getElementById('fontSize').addEventListener('input', (e) => {
             this.toolSettings.text.size = parseInt(e.target.value);
+            // Update text preview and cursor in real time
+            if (this.activeTextEditor) {
+                // Update cursor height
+                this.activeTextEditor.cursorElement.style.height = (this.toolSettings.text.size * (this.zoom || 1)) + 'px';
+                this.renderTextPreview();
+                this.updateTextCursor();
+            }
         });
         
         document.getElementById('fontBold').addEventListener('change', (e) => {
             this.toolSettings.text.bold = e.target.checked;
+            // Update text preview in real time
+            if (this.activeTextEditor) {
+                this.renderTextPreview();
+                this.updateTextCursor();
+            }
         });
         
         document.getElementById('fontItalic').addEventListener('change', (e) => {
             this.toolSettings.text.italic = e.target.checked;
+            // Update text preview in real time
+            if (this.activeTextEditor) {
+                this.renderTextPreview();
+                this.updateTextCursor();
+            }
         });
         
         // File menu
@@ -274,6 +300,16 @@ class PhotoshopApp {
         });
         
         document.addEventListener('keydown', (e) => {
+            // Don't handle global shortcuts if text editor is active
+            if (this.activeTextEditor) {
+                // Only handle F1 and Escape when text editor is active
+                if (e.key === 'F1') {
+                    e.preventDefault();
+                    document.getElementById('helpPopup').classList.remove('hidden');
+                }
+                return;
+            }
+            
             if (e.ctrlKey || e.metaKey) {
                 switch(e.key.toLowerCase()) {
                     case 'z':
@@ -1022,29 +1058,336 @@ class PhotoshopApp {
     }
     
     addText(x, y) {
-        const text = prompt('Enter text:');
-        if (!text) return;
+        // If there's already an active text editor, commit it first
+        if (this.activeTextEditor) {
+            this.commitTextEdit();
+        }
         
         const layer = this.layers[this.currentLayerIndex];
         if (!layer || layer.locked) return;
         
-        const ctx = layer.canvas.getContext('2d');
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = this.toolSettings.text.color;
+        // Create the inline text editor
+        this.createTextEditor(x, y);
+    }
+    
+    createTextEditor(x, y) {
+        this.activeTextEditor = {
+            x: x,
+            y: y,
+            text: '',
+            lines: [''],
+            cursorLine: 0,
+            cursorPos: 0,
+            element: null,
+            cursorElement: null
+        };
         
+        // Create invisible textarea for text input
+        const textarea = document.createElement('textarea');
+        textarea.style.cssText = `
+            position: fixed;
+            left: -9999px;
+            top: -9999px;
+            opacity: 0;
+            width: 1px;
+            height: 1px;
+            border: none;
+            outline: none;
+            resize: none;
+            z-index: 9999;
+        `;
+        // Prevent textarea from losing focus
+        textarea.setAttribute('tabindex', '0');
+        document.body.appendChild(textarea);
+        this.activeTextEditor.element = textarea;
+        
+        // Create cursor element
+        const cursor = document.createElement('div');
+        cursor.className = 'text-cursor';
+        cursor.style.cssText = `
+            position: absolute;
+            width: 1px;
+            height: ${this.toolSettings.text.size}px;
+            background: black;
+            pointer-events: none;
+            z-index: 1000;
+        `;
+        document.getElementById('canvasWrapper').appendChild(cursor);
+        this.activeTextEditor.cursorElement = cursor;
+        
+        // Position the cursor
+        this.updateTextCursor();
+        
+        // Focus the textarea to capture keyboard input
+        textarea.focus();
+        
+        // Prevent textarea from losing focus during text editing
+        textarea.addEventListener('blur', () => {
+            if (this.activeTextEditor) {
+                // Small delay to prevent focus fights
+                setTimeout(() => {
+                    if (this.activeTextEditor) {
+                        textarea.focus();
+                    }
+                }, 10);
+            }
+        });
+        
+        // Add event listeners
+        this.setupTextEventListeners();
+        
+        // Show initial cursor
+        this.renderTextPreview();
+    }
+    
+    setupTextEventListeners() {
+        const textarea = this.activeTextEditor.element;
+        
+        // Handle text input
+        textarea.addEventListener('input', (e) => {
+            this.activeTextEditor.text = textarea.value;
+            this.activeTextEditor.lines = textarea.value.split('\n');
+            this.renderTextPreview();
+        });
+        
+        // Handle key navigation
+        textarea.addEventListener('keydown', (e) => {
+            switch(e.key) {
+                case 'Escape':
+                    e.preventDefault();
+                    this.commitTextEdit();
+                    break;
+                case 'Enter':
+                    // Allow default behavior (textarea handles newlines)
+                    setTimeout(() => {
+                        this.activeTextEditor.lines = textarea.value.split('\n');
+                        this.updateTextCursor();
+                        this.renderTextPreview();
+                    }, 0);
+                    break;
+                case 'ArrowUp':
+                case 'ArrowDown':
+                case 'ArrowLeft':
+                case 'ArrowRight':
+                case 'Home':
+                case 'End':
+                    // Allow default behavior, then update cursor
+                    setTimeout(() => {
+                        this.updateTextCursorFromTextarea();
+                        this.updateTextCursor();
+                    }, 0);
+                    break;
+            }
+        });
+        
+        // Handle clicks outside to commit
+        document.addEventListener('click', this.handleTextEditorClick);
+        
+        // Handle tool change to commit
+        this.textToolChangeHandler = () => {
+            if (this.activeTextEditor) {
+                this.commitTextEdit();
+            }
+        };
+    }
+    
+    handleTextEditorClick = (e) => {
+        if (!this.activeTextEditor) return;
+        
+        // Don't commit if clicking on canvas (allow repositioning)
+        const canvas = document.getElementById('mainCanvas');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        
+        if (e.target === canvas) {
+            // Get click coordinates and update text position
+            const rect = canvas.getBoundingClientRect();
+            const zoom = this.zoom || 1;
+            const x = (e.clientX - rect.left) / zoom;
+            const y = (e.clientY - rect.top) / zoom;
+            
+            this.activeTextEditor.x = x;
+            this.activeTextEditor.y = y;
+            this.updateTextCursor();
+            this.renderTextPreview();
+            return;
+        }
+        
+        // Commit if clicking outside canvas area
+        if (!canvasWrapper.contains(e.target) && !e.target.closest('.property-group')) {
+            this.commitTextEdit();
+        }
+    }
+    
+    // Method to detect if there's clickable text at given coordinates
+    isTextAtPosition(x, y) {
+        // This is a simplified implementation
+        // In a full implementation, we would analyze the layer content to detect text
+        // For now, we'll just return false to allow new text creation
+        return false;
+    }
+    
+    updateTextCursorFromTextarea() {
+        const textarea = this.activeTextEditor.element;
+        const text = textarea.value;
+        const cursorPos = textarea.selectionStart;
+        
+        let line = 0;
+        let pos = 0;
+        let charCount = 0;
+        
+        for (let i = 0; i < text.length && charCount < cursorPos; i++) {
+            if (text[i] === '\n') {
+                line++;
+                pos = 0;
+            } else {
+                pos++;
+            }
+            charCount++;
+        }
+        
+        this.activeTextEditor.cursorLine = line;
+        this.activeTextEditor.cursorPos = pos;
+    }
+    
+    updateTextCursor() {
+        if (!this.activeTextEditor || !this.activeTextEditor.cursorElement) return;
+        
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const canvasRect = this.canvas.getBoundingClientRect();
+        const wrapperRect = canvasWrapper.getBoundingClientRect();
+        
+        const zoom = this.zoom || 1;
+        const fontSize = this.toolSettings.text.size * zoom;
+        
+        // Calculate text position on canvas
+        const textX = this.activeTextEditor.x * zoom;
+        const textY = this.activeTextEditor.y * zoom;
+        
+        // Get current line text up to cursor position
+        const currentLine = this.activeTextEditor.lines[this.activeTextEditor.cursorLine] || '';
+        const textBeforeCursor = currentLine.substring(0, this.activeTextEditor.cursorPos);
+        
+        // Measure text width
+        this.ctx.font = this.getTextFont();
+        const textWidth = this.ctx.measureText(textBeforeCursor).width * zoom;
+        
+        // Position cursor
+        const cursorX = textX + textWidth;
+        const cursorY = textY + (this.activeTextEditor.cursorLine * fontSize * 1.2);
+        
+        // Convert to wrapper coordinates
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
+        this.activeTextEditor.cursorElement.style.left = (cursorX + offsetX) + 'px';
+        this.activeTextEditor.cursorElement.style.top = (cursorY + offsetY - fontSize) + 'px';
+        this.activeTextEditor.cursorElement.style.height = fontSize + 'px';
+    }
+    
+    getTextFont() {
         let fontStr = '';
         if (this.toolSettings.text.italic) fontStr += 'italic ';
         if (this.toolSettings.text.bold) fontStr += 'bold ';
         fontStr += `${this.toolSettings.text.size}px ${this.toolSettings.text.font}`;
+        return fontStr;
+    }
+    
+    renderTextPreview() {
+        if (!this.activeTextEditor) return;
         
-        ctx.font = fontStr;
-        ctx.fillText(text, x - layer.x, y - layer.y);
-        
+        // Re-render canvas to clear previous preview
         this.renderCanvas();
+        
+        // Draw the text preview
+        this.ctx.save();
+        this.ctx.fillStyle = this.toolSettings.text.color;
+        this.ctx.font = this.getTextFont();
+        
+        const lines = this.activeTextEditor.lines;
+        const x = this.activeTextEditor.x;
+        const y = this.activeTextEditor.y;
+        const lineHeight = this.toolSettings.text.size * 1.2;
+        
+        lines.forEach((line, index) => {
+            if (line.length > 0) {
+                this.ctx.fillText(line, x, y + (index * lineHeight));
+            }
+        });
+        
+        this.ctx.restore();
+        
+        // Update cursor position
+        this.updateTextCursor();
+    }
+    
+    commitTextEdit() {
+        if (!this.activeTextEditor) return;
+        
+        const layer = this.layers[this.currentLayerIndex];
+        if (!layer || layer.locked) return;
+        
+        const text = this.activeTextEditor.text;
+        if (text.trim().length === 0) {
+            this.cancelTextEdit();
+            return;
+        }
+        
+        // Draw final text to layer
+        const ctx = layer.canvas.getContext('2d');
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = this.toolSettings.text.color;
+        ctx.font = this.getTextFont();
+        
+        const lines = this.activeTextEditor.lines;
+        const x = this.activeTextEditor.x - layer.x;
+        const y = this.activeTextEditor.y - layer.y;
+        const lineHeight = this.toolSettings.text.size * 1.2;
+        
+        lines.forEach((line, index) => {
+            if (line.length > 0) {
+                ctx.fillText(line, x, y + (index * lineHeight));
+            }
+        });
+        
+        ctx.restore();
+        
         this.saveHistory();
+        this.cleanupTextEditor();
+        this.renderCanvas();
+    }
+    
+    cancelTextEdit() {
+        this.cleanupTextEditor();
+        this.renderCanvas();
+    }
+    
+    cleanupTextEditor() {
+        if (!this.activeTextEditor) return;
+        
+        // Remove elements
+        if (this.activeTextEditor.element) {
+            this.activeTextEditor.element.remove();
+        }
+        if (this.activeTextEditor.cursorElement) {
+            this.activeTextEditor.cursorElement.remove();
+        }
+        
+        // Remove event listeners
+        document.removeEventListener('click', this.handleTextEditorClick);
+        if (this.textToolChangeHandler) {
+            // Will be handled when tool changes
+        }
+        
+        this.activeTextEditor = null;
     }
     
     selectTool(tool) {
+        // Auto-commit any active text editor when changing tools
+        if (this.activeTextEditor && tool !== 'text') {
+            this.commitTextEdit();
+        }
+        
         // Auto-commit any active selection when changing tools
         if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool === 'select' && tool !== 'select') {
             this.toolsManager.commitSelection();
