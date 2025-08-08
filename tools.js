@@ -2,6 +2,14 @@ class ToolsManager {
     constructor(app) {
         this.app = app;
         this.cropArea = null;
+        this.cropBounds = null;
+        this.cropHandles = null;
+        this.resizingCrop = false;
+        this.currentCropHandle = null;
+        this.movingCrop = false;
+        this.cropMoveStartX = 0;
+        this.cropMoveStartY = 0;
+        this.cropStartBounds = null;
         this.selection = null;
         this.selectionBounds = null;
         this.originalSelectionBounds = null;
@@ -139,62 +147,159 @@ class ToolsManager {
         canvas.addEventListener('mousedown', (e) => {
             if (this.app.currentTool !== 'crop') return;
 
-            const rect = canvas.getBoundingClientRect();
-            cropStartX = e.clientX - rect.left;
-            cropStartY = e.clientY - rect.top;
-            cropping = true;
-
-            if (this.cropArea) {
-                this.cropArea.remove();
+            const canvasWrapper = document.getElementById('canvasWrapper');
+            const wrapperRect = canvasWrapper.getBoundingClientRect();
+            const zoom = this.app.zoom || 1;
+            
+            // Check if clicking on existing crop handles
+            if (this.cropHandles && this.checkCropHandleClick(e)) {
+                return;
+            }
+            
+            // Check if Cmd+click on existing crop area to move it
+            if ((e.ctrlKey || e.metaKey) && this.cropBounds) {
+                const wrapperX = e.clientX - wrapperRect.left;
+                const wrapperY = e.clientY - wrapperRect.top;
+                const canvasOffsetX = (wrapperRect.width - this.app.canvas.width * zoom) / 2;
+                const canvasOffsetY = (wrapperRect.height - this.app.canvas.height * zoom) / 2;
+                
+                // Check if clicking inside crop area
+                const cropVisualX = this.cropBounds.x * zoom + canvasOffsetX;
+                const cropVisualY = this.cropBounds.y * zoom + canvasOffsetY;
+                const cropVisualWidth = this.cropBounds.width * zoom;
+                const cropVisualHeight = this.cropBounds.height * zoom;
+                
+                if (wrapperX >= cropVisualX && wrapperX <= cropVisualX + cropVisualWidth &&
+                    wrapperY >= cropVisualY && wrapperY <= cropVisualY + cropVisualHeight) {
+                    
+                    this.movingCrop = true;
+                    this.cropMoveStartX = wrapperX;
+                    this.cropMoveStartY = wrapperY;
+                    this.cropStartBounds = {
+                        x: this.cropBounds.x,
+                        y: this.cropBounds.y,
+                        width: this.cropBounds.width,
+                        height: this.cropBounds.height
+                    };
+                    this.app.showStatus('Moving crop area');
+                    return;
+                }
             }
 
+            // Get coordinates relative to wrapper
+            const wrapperX = e.clientX - wrapperRect.left;
+            const wrapperY = e.clientY - wrapperRect.top;
+            
+            // Convert to visual coordinates
+            cropStartX = wrapperX;
+            cropStartY = wrapperY;
+            cropping = true;
+
+            // Clear existing crop area
+            this.clearCropArea();
+
+            // Create new crop area
             this.cropArea = document.createElement('div');
             this.cropArea.style.position = 'absolute';
-            this.cropArea.style.border = '2px dashed #4a90d9';
-            this.cropArea.style.background = 'rgba(74, 144, 217, 0.1)';
+            this.cropArea.style.border = '2px dashed #000';
+            this.cropArea.style.background = 'rgba(0, 0, 0, 0.3)';
             this.cropArea.style.pointerEvents = 'none';
-            document.getElementById('canvasWrapper').appendChild(this.cropArea);
+            this.cropArea.className = 'crop-area';
+            canvasWrapper.appendChild(this.cropArea);
         });
 
         canvas.addEventListener('mousemove', (e) => {
-            if (!cropping || this.app.currentTool !== 'crop') return;
+            if (this.app.currentTool !== 'crop') return;
+            
+            const canvasWrapper = document.getElementById('canvasWrapper');
+            const wrapperRect = canvasWrapper.getBoundingClientRect();
+            const zoom = this.app.zoom || 1;
 
-            const rect = canvas.getBoundingClientRect();
-            const currentX = e.clientX - rect.left;
-            const currentY = e.clientY - rect.top;
+            // Handle moving existing crop area
+            if (this.movingCrop) {
+                const currentX = e.clientX - wrapperRect.left;
+                const currentY = e.clientY - wrapperRect.top;
+                
+                const deltaX = currentX - this.cropMoveStartX;
+                const deltaY = currentY - this.cropMoveStartY;
+                
+                // Update crop bounds (in canvas coordinates)
+                const canvasOffsetX = (wrapperRect.width - this.app.canvas.width * zoom) / 2;
+                const canvasOffsetY = (wrapperRect.height - this.app.canvas.height * zoom) / 2;
+                
+                this.cropBounds.x = this.cropStartBounds.x + deltaX / zoom;
+                this.cropBounds.y = this.cropStartBounds.y + deltaY / zoom;
+                
+                // Keep crop within canvas bounds
+                this.cropBounds.x = Math.max(0, Math.min(this.app.canvas.width - this.cropBounds.width, this.cropBounds.x));
+                this.cropBounds.y = Math.max(0, Math.min(this.app.canvas.height - this.cropBounds.height, this.cropBounds.y));
+                
+                // Update visual elements
+                this.updateCropVisuals();
+                return;
+            }
+            
+            // Handle creating new crop area
+            if (cropping) {
+                const currentX = e.clientX - wrapperRect.left;
+                const currentY = e.clientY - wrapperRect.top;
 
-            const x = Math.min(cropStartX, currentX);
-            const y = Math.min(cropStartY, currentY);
-            const width = Math.abs(currentX - cropStartX);
-            const height = Math.abs(currentY - cropStartY);
+                const x = Math.min(cropStartX, currentX);
+                const y = Math.min(cropStartY, currentY);
+                const width = Math.abs(currentX - cropStartX);
+                const height = Math.abs(currentY - cropStartY);
 
-            this.cropArea.style.left = x + 'px';
-            this.cropArea.style.top = y + 'px';
-            this.cropArea.style.width = width + 'px';
-            this.cropArea.style.height = height + 'px';
+                this.cropArea.style.left = x + 'px';
+                this.cropArea.style.top = y + 'px';
+                this.cropArea.style.width = width + 'px';
+                this.cropArea.style.height = height + 'px';
+            }
         });
 
         canvas.addEventListener('mouseup', (e) => {
-            if (!cropping || this.app.currentTool !== 'crop') return;
+            if (this.app.currentTool !== 'crop') return;
+            
+            // Handle end of crop area movement
+            if (this.movingCrop) {
+                this.movingCrop = false;
+                this.app.showStatus('Press Enter to apply crop, Escape to cancel');
+                return;
+            }
+            
+            if (!cropping) return;
 
             cropping = false;
 
-            const rect = canvas.getBoundingClientRect();
-            const currentX = e.clientX - rect.left;
-            const currentY = e.clientY - rect.top;
+            const canvasWrapper = document.getElementById('canvasWrapper');
+            const wrapperRect = canvasWrapper.getBoundingClientRect();
+            const zoom = this.app.zoom || 1;
+
+            const currentX = e.clientX - wrapperRect.left;
+            const currentY = e.clientY - wrapperRect.top;
 
             const x = Math.min(cropStartX, currentX);
             const y = Math.min(cropStartY, currentY);
             const width = Math.abs(currentX - cropStartX);
             const height = Math.abs(currentY - cropStartY);
 
+            // Only create crop bounds if area is significant
             if (width > 10 && height > 10) {
-                this.applyCrop(x, y, width, height);
-            }
+                // Convert visual coordinates to canvas coordinates
+                const canvasOffsetX = (wrapperRect.width - this.app.canvas.width * zoom) / 2;
+                const canvasOffsetY = (wrapperRect.height - this.app.canvas.height * zoom) / 2;
+                
+                this.cropBounds = {
+                    x: (x - canvasOffsetX) / zoom,
+                    y: (y - canvasOffsetY) / zoom,
+                    width: width / zoom,
+                    height: height / zoom
+                };
 
-            if (this.cropArea) {
-                this.cropArea.remove();
-                this.cropArea = null;
+                this.createCropHandles();
+                this.setupCropKeyboard();
+                this.app.showStatus('Press Enter to apply crop, Escape to cancel');
+            } else {
+                this.clearCropArea();
             }
         });
     }
@@ -248,6 +353,129 @@ class ToolsManager {
 
         document.getElementById('canvasWidth').textContent = width;
         document.getElementById('canvasHeight').textContent = height;
+    }
+    
+    clearCropArea() {
+        if (this.cropArea) {
+            this.cropArea.remove();
+            this.cropArea = null;
+        }
+        if (this.cropHandles) {
+            this.cropHandles.remove();
+            this.cropHandles = null;
+        }
+        this.cropBounds = null;
+        this.resizingCrop = false;
+        this.currentCropHandle = null;
+        this.movingCrop = false;
+        this.cropMoveStartX = 0;
+        this.cropMoveStartY = 0;
+        this.cropStartBounds = null;
+    }
+    
+    createCropHandles() {
+        if (this.cropHandles) {
+            this.cropHandles.remove();
+        }
+        
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const zoom = this.app.zoom || 1;
+        
+        // Create handles container
+        this.cropHandles = document.createElement('div');
+        this.cropHandles.className = 'crop-handles';
+        this.cropHandles.style.position = 'absolute';
+        this.cropHandles.style.pointerEvents = 'none';
+        
+        // Calculate visual position
+        const wrapperRect = canvasWrapper.getBoundingClientRect();
+        const canvasOffsetX = (wrapperRect.width - this.app.canvas.width * zoom) / 2;
+        const canvasOffsetY = (wrapperRect.height - this.app.canvas.height * zoom) / 2;
+        
+        const visualX = this.cropBounds.x * zoom + canvasOffsetX;
+        const visualY = this.cropBounds.y * zoom + canvasOffsetY;
+        const visualWidth = this.cropBounds.width * zoom;
+        const visualHeight = this.cropBounds.height * zoom;
+        
+        this.cropHandles.style.left = visualX + 'px';
+        this.cropHandles.style.top = visualY + 'px';
+        this.cropHandles.style.width = visualWidth + 'px';
+        this.cropHandles.style.height = visualHeight + 'px';
+        
+        // Create 8 handles (corners + sides)
+        const handlePositions = [
+            { name: 'tl', x: -3, y: -3, cursor: 'nw-resize' },
+            { name: 'tr', x: visualWidth - 3, y: -3, cursor: 'ne-resize' },
+            { name: 'bl', x: -3, y: visualHeight - 3, cursor: 'sw-resize' },
+            { name: 'br', x: visualWidth - 3, y: visualHeight - 3, cursor: 'se-resize' },
+            { name: 't', x: visualWidth / 2 - 3, y: -3, cursor: 'n-resize' },
+            { name: 'r', x: visualWidth - 3, y: visualHeight / 2 - 3, cursor: 'e-resize' },
+            { name: 'b', x: visualWidth / 2 - 3, y: visualHeight - 3, cursor: 's-resize' },
+            { name: 'l', x: -3, y: visualHeight / 2 - 3, cursor: 'w-resize' }
+        ];
+        
+        handlePositions.forEach(pos => {
+            const handle = document.createElement('div');
+            handle.className = 'crop-handle';
+            handle.dataset.handle = pos.name;
+            handle.style.position = 'absolute';
+            handle.style.left = pos.x + 'px';
+            handle.style.top = pos.y + 'px';
+            handle.style.width = '6px';
+            handle.style.height = '6px';
+            handle.style.background = '#fff';
+            handle.style.border = '1px solid #000';
+            handle.style.pointerEvents = 'auto';
+            handle.style.cursor = pos.cursor;
+            this.cropHandles.appendChild(handle);
+        });
+        
+        canvasWrapper.appendChild(this.cropHandles);
+    }
+    
+    setupCropKeyboard() {
+        const keydownHandler = (e) => {
+            if (!this.cropBounds || this.app.currentTool !== 'crop') return;
+            
+            if (e.key === 'Enter') {
+                this.applyCrop(this.cropBounds.x, this.cropBounds.y, this.cropBounds.width, this.cropBounds.height);
+                this.clearCropArea();
+                this.app.showStatus('Crop applied');
+                document.removeEventListener('keydown', keydownHandler);
+                e.preventDefault();
+            } else if (e.key === 'Escape') {
+                this.clearCropArea();
+                this.app.showStatus('Crop cancelled');
+                document.removeEventListener('keydown', keydownHandler);
+                e.preventDefault();
+            }
+        };
+        
+        document.addEventListener('keydown', keydownHandler);
+    }
+    
+    checkCropHandleClick(e) {
+        if (!this.cropHandles) return false;
+        
+        const handles = this.cropHandles.querySelectorAll('.crop-handle');
+        for (let handle of handles) {
+            const rect = handle.getBoundingClientRect();
+            if (e.clientX >= rect.left && e.clientX <= rect.right &&
+                e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                this.startCropResize(e, handle.dataset.handle);
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    startCropResize(e, handleType) {
+        this.resizingCrop = true;
+        this.currentCropHandle = handleType;
+        
+        // Implementation for crop resize would go here
+        // Similar to selection resize but for crop bounds
+        this.app.showStatus('Drag to resize crop area');
     }
 
     setupSelectionTool() {

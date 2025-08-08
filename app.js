@@ -137,6 +137,11 @@ class PhotoshopApp {
                     this.toolsManager.commitSelection();
                 }
                 
+                // Clear crop area when changing away from crop tool
+                if (this.toolsManager && this.currentTool === 'crop' && newTool !== 'crop') {
+                    this.toolsManager.clearCropArea();
+                }
+                
                 document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));
                 btn.classList.add('active');
                 this.currentTool = newTool;
@@ -1041,6 +1046,11 @@ class PhotoshopApp {
         // Auto-commit any active selection when changing tools
         if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool === 'select' && tool !== 'select') {
             this.toolsManager.commitSelection();
+        }
+        
+        // Clear crop area when changing away from crop tool
+        if (this.toolsManager && this.currentTool === 'crop' && tool !== 'crop') {
+            this.toolsManager.clearCropArea();
         }
         
         document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));

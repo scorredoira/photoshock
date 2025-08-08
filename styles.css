@@ -845,3 +845,23 @@ body {
 .help-body::-webkit-scrollbar-thumb:hover {
     background: linear-gradient(to bottom, #f0f0f0, #d0d0d0);
 }
+
+/* Crop Tool Styles */
+.crop-area {
+    border: 2px dashed #000 !important;
+    background: rgba(0, 0, 0, 0.3) !important;
+    box-sizing: border-box;
+}
+
+.crop-handles {
+    border: 1px solid #000;
+    box-sizing: border-box;
+}
+
+.crop-handle {
+    width: 6px !important;
+    height: 6px !important;
+    background: #fff !important;
+    border: 1px solid #000 !important;
+    box-shadow: 0 0 2px rgba(0,0,0,0.3);
+}
