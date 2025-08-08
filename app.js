@@ -2,7 +2,7 @@ class PhotoshopApp {
     constructor() {
         this.canvas = document.getElementById('mainCanvas');
         this.ctx = this.canvas.getContext('2d');
-        this.currentTool = 'brush';
+        this.currentTool = 'select';
         this.isDrawing = false;
         this.layers = [];
         this.currentLayerIndex = 0;
@@ -406,7 +406,18 @@ class PhotoshopApp {
                     e.preventDefault();
                     return;
                 }
-            } else if (!e.ctrlKey && !e.metaKey) {
+            }
+            
+            // Handle Delete key to clear selection
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (this.toolsManager && this.toolsManager.selectionBounds && this.currentTool === 'select') {
+                    e.preventDefault();
+                    this.deleteSelection();
+                    return;
+                }
+            }
+            
+            if (!e.ctrlKey && !e.metaKey) {
                 // Only handle tool shortcuts when Ctrl/Cmd is NOT pressed
                 switch(e.key.toLowerCase()) {
                     case 'b':
@@ -683,6 +694,33 @@ class PhotoshopApp {
         };
         
         this.showStatus(`Copied selection (${clonedCanvas.width}×${clonedCanvas.height})`);
+    }
+    
+    deleteSelection() {
+        if (!this.toolsManager || !this.toolsManager.selectionBounds) {
+            return;
+        }
+        
+        const currentLayer = this.layers[this.currentLayerIndex];
+        if (!currentLayer || currentLayer.locked) {
+            this.showStatus('Cannot delete from locked layer');
+            return;
+        }
+        
+        const bounds = this.toolsManager.selectionBounds;
+        const layerCtx = currentLayer.canvas.getContext('2d');
+        
+        // Convert canvas coordinates to layer coordinates
+        const layerX = bounds.x - currentLayer.x;
+        const layerY = bounds.y - currentLayer.y;
+        
+        // Clear the selected area (make it transparent)
+        layerCtx.clearRect(layerX, layerY, bounds.width, bounds.height);
+        
+        this.saveHistory();
+        this.renderCanvas();
+        this.updateLayersList();
+        this.showStatus('Selection deleted');
     }
     
     setupClipboard() {
@@ -1145,8 +1183,33 @@ class PhotoshopApp {
     
     renderCanvas() {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        // Check if any layers are visible AND have actual content
+        let hasVisibleContent = false;
+        for (const layer of this.layers) {
+            if (layer.visible) {
+                // Check if layer has any non-transparent pixels
+                const layerCtx = layer.canvas.getContext('2d');
+                const imageData = layerCtx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+                
+                for (let i = 3; i < imageData.data.length; i += 4) {
+                    if (imageData.data[i] > 0) {
+                        hasVisibleContent = true;
+                        break;
+                    }
+                }
+                if (hasVisibleContent) break;
+            }
+        }
+        
+        if (hasVisibleContent) {
+            // If there are visible layers with content, use white background
+            this.ctx.fillStyle = '#ffffff';
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        } else {
+            // If no visible content, draw transparency grid
+            this.drawTransparencyGrid(this.ctx, this.canvas.width, this.canvas.height);
+        }
         
         this.layers.forEach((layer, index) => {
             if (layer.visible) {
@@ -1918,33 +1981,78 @@ class PhotoshopApp {
         thumbnailCanvas.height = thumbnailSize;
         const thumbCtx = thumbnailCanvas.getContext('2d');
         
-        // Check if layer has any visible content
-        const layerCtx = layer.canvas.getContext('2d');
-        const imageData = layerCtx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+        // Draw transparency grid background
+        this.drawTransparencyGrid(thumbCtx, thumbnailSize, thumbnailSize);
+        
+        // Find actual content boundaries
+        // Create a temporary canvas with willReadFrequently for thumbnail generation
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = layer.canvas.width;
+        tempCanvas.height = layer.canvas.height;
+        const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: true });
+        tempCtx.drawImage(layer.canvas, 0, 0);
+        const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+        const data = imageData.data;
+        
+        let minX = layer.canvas.width;
+        let minY = layer.canvas.height;
+        let maxX = -1;
+        let maxY = -1;
         let hasContent = false;
         
-        for (let i = 3; i < imageData.data.length; i += 4) {
-            if (imageData.data[i] > 0) {
-                hasContent = true;
-                break;
+        // Find content boundaries
+        for (let y = 0; y < layer.canvas.height; y++) {
+            for (let x = 0; x < layer.canvas.width; x++) {
+                const alpha = data[(y * layer.canvas.width + x) * 4 + 3];
+                if (alpha > 0) {
+                    hasContent = true;
+                    minX = Math.min(minX, x);
+                    minY = Math.min(minY, y);
+                    maxX = Math.max(maxX, x);
+                    maxY = Math.max(maxY, y);
+                }
             }
         }
         
-        if (hasContent) {
-            // Calculate scaling to fit the layer content into thumbnail
-            const scale = Math.min(thumbnailSize / layer.canvas.width, thumbnailSize / layer.canvas.height);
-            const scaledWidth = layer.canvas.width * scale;
-            const scaledHeight = layer.canvas.height * scale;
+        if (hasContent && maxX >= 0 && maxY >= 0) {
+            const contentWidth = maxX - minX + 1;
+            const contentHeight = maxY - minY + 1;
             
-            // Center the image in the thumbnail
+            // Calculate scaling to fit actual content into thumbnail
+            const scale = Math.min(thumbnailSize / contentWidth, thumbnailSize / contentHeight);
+            const scaledWidth = contentWidth * scale;
+            const scaledHeight = contentHeight * scale;
+            
+            // Center the content in the thumbnail
             const offsetX = (thumbnailSize - scaledWidth) / 2;
             const offsetY = (thumbnailSize - scaledHeight) / 2;
             
-            // Draw the layer content scaled down
-            thumbCtx.drawImage(layer.canvas, offsetX, offsetY, scaledWidth, scaledHeight);
+            // Draw only the content region
+            thumbCtx.drawImage(
+                layer.canvas,
+                minX, minY, contentWidth, contentHeight,
+                offsetX, offsetY, scaledWidth, scaledHeight
+            );
         }
         
         return thumbnailCanvas.toDataURL();
+    }
+    
+    drawTransparencyGrid(ctx, width, height) {
+        // Use different grid size for main canvas vs thumbnails
+        const gridSize = width < 100 ? 4 : 16;
+        
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        
+        ctx.fillStyle = '#e0e0e0';
+        for (let x = 0; x < width; x += gridSize) {
+            for (let y = 0; y < height; y += gridSize) {
+                if ((Math.floor(x / gridSize) + Math.floor(y / gridSize)) % 2 === 0) {
+                    ctx.fillRect(x, y, gridSize, gridSize);
+                }
+            }
+        }
     }
     
     updateLayersList() {
