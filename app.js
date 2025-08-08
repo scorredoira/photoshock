@@ -343,7 +343,12 @@ class PhotoshopApp {
                         break;
                     case 's':
                         e.preventDefault();
-                        this.saveImage();
+                        if (e.shiftKey) {
+                            this.saveToLocalStorage();
+                            this.showStatus('Project saved to localStorage');
+                        } else {
+                            this.saveImage();
+                        }
                         break;
                     case 'o':
                         e.preventDefault();
