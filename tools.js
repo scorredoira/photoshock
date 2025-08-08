@@ -473,9 +473,22 @@ class ToolsManager {
         this.resizingCrop = true;
         this.currentCropHandle = handleType;
         
-        // Implementation for crop resize would go here
-        // Similar to selection resize but for crop bounds
+        // Store initial state for resize
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const wrapperRect = canvasWrapper.getBoundingClientRect();
+        
+        this.cropResizeStartX = e.clientX - wrapperRect.left;
+        this.cropResizeStartY = e.clientY - wrapperRect.top;
+        this.cropStartBounds = {
+            x: this.cropBounds.x,
+            y: this.cropBounds.y,
+            width: this.cropBounds.width,
+            height: this.cropBounds.height
+        };
+        
         this.app.showStatus('Drag to resize crop area');
+        e.stopPropagation();
+        e.preventDefault();
     }
     
     updateCropVisuals() {

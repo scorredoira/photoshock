@@ -1420,7 +1420,9 @@ class PhotoshopApp {
                 ...layer,
                 canvas: this.cloneCanvas(layer.canvas)
             })),
-            currentLayerIndex: this.currentLayerIndex
+            currentLayerIndex: this.currentLayerIndex,
+            canvasWidth: this.canvas.width,
+            canvasHeight: this.canvas.height
         };
         
         this.history.push(state);
@@ -1463,6 +1465,20 @@ class PhotoshopApp {
             canvas: this.cloneCanvas(layer.canvas)
         }));
         this.currentLayerIndex = state.currentLayerIndex;
+        
+        // Restore canvas dimensions if they were saved (for backwards compatibility)
+        if (state.canvasWidth && state.canvasHeight) {
+            this.canvas.width = state.canvasWidth;
+            this.canvas.height = state.canvasHeight;
+            
+            // Update UI to show the restored canvas size
+            document.getElementById('canvasWidth').textContent = state.canvasWidth;
+            document.getElementById('canvasHeight').textContent = state.canvasHeight;
+        } else {
+            // For old states without canvas dimensions, keep current canvas size
+            // This maintains backwards compatibility
+        }
+        
         this.updateLayersList();
         this.renderCanvas();
         this.updateHistoryList();
