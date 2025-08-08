@@ -60,6 +60,7 @@ class PhotoshopApp {
         
         this.setupEventListeners();
         this.setupKeyboardShortcuts();
+        this.setupNavigator();
         this.setupClipboard();
         this.setupDragAndDrop();
         this.updateLayersList();
@@ -339,9 +340,6 @@ class PhotoshopApp {
                     case 'c':
                         this.selectTool('crop');
                         break;
-                    case 'z':
-                        this.selectTool('zoom');
-                        break;
                     case 'h':
                         this.selectTool('hand');
                         break;
@@ -358,6 +356,137 @@ class PhotoshopApp {
                     this.setCurrentLayerOpacity(opacity);
                 }
             }
+        });
+    }
+    
+    setupNavigator() {
+        this.navigatorCanvas = document.getElementById('navigatorCanvas');
+        this.navigatorCtx = this.navigatorCanvas.getContext('2d');
+        this.navigatorViewport = document.getElementById('navigatorViewport');
+        this.zoomSlider = document.getElementById('zoomSlider');
+        this.zoomLevel = document.getElementById('zoomLevel');
+        
+        // Set navigator canvas size
+        this.navigatorCanvas.width = 120;
+        this.navigatorCanvas.height = 90;
+        
+        // Setup zoom slider
+        this.zoomSlider.addEventListener('input', (e) => {
+            const zoomValue = parseFloat(e.target.value);
+            this.setZoom(zoomValue / 100);
+        });
+        
+        // Setup navigator viewport dragging
+        this.setupNavigatorViewport();
+        
+        // Initial update
+        this.updateNavigator();
+    }
+    
+    setZoom(zoom) {
+        this.zoom = Math.max(0.125, Math.min(4, zoom)); // 12.5% to 400%
+        this.canvas.style.transform = `scale(${this.zoom})`;
+        
+        // Update zoom display
+        this.zoomLevel.textContent = Math.round(this.zoom * 100) + '%';
+        this.zoomSlider.value = this.zoom * 100;
+        
+        // Update navigator
+        this.updateNavigatorViewport();
+    }
+    
+    updateNavigator() {
+        // Clear navigator canvas
+        this.navigatorCtx.clearRect(0, 0, this.navigatorCanvas.width, this.navigatorCanvas.height);
+        this.navigatorCtx.fillStyle = '#ffffff';
+        this.navigatorCtx.fillRect(0, 0, this.navigatorCanvas.width, this.navigatorCanvas.height);
+        
+        // Calculate scale to fit canvas in navigator
+        const scaleX = this.navigatorCanvas.width / this.canvas.width;
+        const scaleY = this.navigatorCanvas.height / this.canvas.height;
+        const scale = Math.min(scaleX, scaleY);
+        
+        // Calculate centered position
+        const scaledWidth = this.canvas.width * scale;
+        const scaledHeight = this.canvas.height * scale;
+        const offsetX = (this.navigatorCanvas.width - scaledWidth) / 2;
+        const offsetY = (this.navigatorCanvas.height - scaledHeight) / 2;
+        
+        // Draw the main canvas content scaled down
+        this.navigatorCtx.save();
+        this.navigatorCtx.translate(offsetX, offsetY);
+        this.navigatorCtx.scale(scale, scale);
+        
+        // Draw each visible layer
+        this.layers.forEach(layer => {
+            if (layer.visible) {
+                this.navigatorCtx.save();
+                this.navigatorCtx.globalAlpha = layer.opacity / 100;
+                this.navigatorCtx.drawImage(layer.canvas, layer.x, layer.y, layer.width * layer.scale.x, layer.height * layer.scale.y);
+                this.navigatorCtx.restore();
+            }
+        });
+        
+        this.navigatorCtx.restore();
+        
+        // Update viewport rectangle
+        this.updateNavigatorViewport();
+    }
+    
+    updateNavigatorViewport() {
+        if (!this.navigatorViewport) return;
+        
+        // Calculate the viewport size and position in navigator space
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const canvasWrapperRect = canvasWrapper.getBoundingClientRect();
+        const canvasRect = this.canvas.getBoundingClientRect();
+        
+        // Calculate scale factor for navigator
+        const scaleX = this.navigatorCanvas.width / this.canvas.width;
+        const scaleY = this.navigatorCanvas.height / this.canvas.height;
+        const scale = Math.min(scaleX, scaleY);
+        
+        // Calculate navigator content size and offset
+        const scaledWidth = this.canvas.width * scale;
+        const scaledHeight = this.canvas.height * scale;
+        const offsetX = (this.navigatorCanvas.width - scaledWidth) / 2;
+        const offsetY = (this.navigatorCanvas.height - scaledHeight) / 2;
+        
+        // Calculate visible area in canvas coordinates
+        const visibleWidth = canvasWrapperRect.width / this.zoom;
+        const visibleHeight = canvasWrapperRect.height / this.zoom;
+        
+        // Calculate viewport position and size in navigator
+        const viewportWidth = Math.min(visibleWidth * scale, scaledWidth);
+        const viewportHeight = Math.min(visibleHeight * scale, scaledHeight);
+        
+        // Position viewport (for now, centered)
+        const viewportX = offsetX + (scaledWidth - viewportWidth) / 2;
+        const viewportY = offsetY + (scaledHeight - viewportHeight) / 2;
+        
+        // Update viewport element
+        this.navigatorViewport.style.left = viewportX + 'px';
+        this.navigatorViewport.style.top = viewportY + 'px';
+        this.navigatorViewport.style.width = viewportWidth + 'px';
+        this.navigatorViewport.style.height = viewportHeight + 'px';
+    }
+    
+    setupNavigatorViewport() {
+        // For now, just make it draggable (full navigation implementation would be more complex)
+        let dragging = false;
+        
+        this.navigatorViewport.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            dragging = true;
+        });
+        
+        document.addEventListener('mousemove', (e) => {
+            if (!dragging) return;
+            // Navigation implementation could be added here
+        });
+        
+        document.addEventListener('mouseup', () => {
+            dragging = false;
         });
     }
     
@@ -614,6 +743,11 @@ class PhotoshopApp {
                 this.ctx.restore();
             }
         });
+        
+        // Update navigator when canvas changes
+        if (this.navigatorCtx) {
+            this.updateNavigator();
+        }
     }
     
     handleMouseDown(e) {
@@ -782,7 +916,6 @@ class PhotoshopApp {
             'move': 'move',
             'select': 'crosshair',
             'crop': 'crosshair',
-            'zoom': 'zoom-in',
             'hand': 'grab'
         };
         
@@ -1357,8 +1490,7 @@ class PhotoshopApp {
                 }
                 
                 // Update zoom
-                this.canvas.style.transform = `scale(${this.zoom})`;
-                document.getElementById('zoomLevel').textContent = Math.round(this.zoom * 100) + '%';
+                this.setZoom(this.zoom);
                 
                 // Show restore message
                 const lastSave = localStorage.getItem('photoshop3_lastSave');
@@ -1541,8 +1673,7 @@ class PhotoshopApp {
             
             document.getElementById('canvasWidth').textContent = 800;
             document.getElementById('canvasHeight').textContent = 800;
-            document.getElementById('zoomLevel').textContent = '100%';
-            this.canvas.style.transform = 'scale(1)';
+            this.setZoom(1);
             
             this.showStatus('New project created (800x800)');
         }

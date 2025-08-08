@@ -596,6 +596,90 @@ body {
     51%, 100% { opacity: 0; }
 }
 
+/* Navigator Panel */
+.navigator-panel {
+    max-height: 200px;
+}
+
+.navigator-content {
+    padding: 8px;
+}
+
+.navigator-viewer {
+    position: relative;
+    width: 120px;
+    height: 90px;
+    margin: 0 auto 12px;
+    border: 1px inset #c0c0c0;
+    background: #f0f0f0;
+    overflow: hidden;
+}
+
+#navigatorCanvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: white;
+}
+
+.navigator-viewport {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 1px solid red;
+    background: rgba(255, 0, 0, 0.1);
+    pointer-events: auto;
+    cursor: move;
+    box-sizing: border-box;
+}
+
+.zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+}
+
+.zoom-label {
+    font-weight: bold;
+    min-width: 35px;
+}
+
+#zoomSlider {
+    flex: 1;
+    height: 14px;
+    background: #d0d0d0;
+    border: 1px inset #c0c0c0;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+#zoomSlider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 14px;
+    background: linear-gradient(to bottom, #f0f0f0, #d0d0d0);
+    border: 1px outset #c0c0c0;
+    cursor: pointer;
+}
+
+#zoomSlider::-moz-range-thumb {
+    width: 12px;
+    height: 14px;
+    background: linear-gradient(to bottom, #f0f0f0, #d0d0d0);
+    border: 1px outset #c0c0c0;
+    cursor: pointer;
+    border-radius: 0;
+}
+
+#zoomLevel {
+    min-width: 35px;
+    text-align: right;
+    font-weight: bold;
+}
+
 .text-cursor {
     animation: blink 1s infinite;
 }

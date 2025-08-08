@@ -22,7 +22,6 @@ class ToolsManager {
         this.setupMoveTool();
         this.setupCropTool();
         this.setupSelectionTool();
-        this.setupZoomTool();
         this.setupHandTool();
     }
 
@@ -1023,23 +1022,6 @@ class ToolsManager {
         
         this.app.renderCanvas();
         this.clearSelection();
-    }
-
-    setupZoomTool() {
-        const canvas = this.app.canvas;
-
-        canvas.addEventListener('click', (e) => {
-            if (this.app.currentTool !== 'zoom') return;
-
-            const zoomIn = !e.altKey;
-            const zoomFactor = zoomIn ? 1.25 : 0.8;
-
-            this.app.zoom *= zoomFactor;
-            this.app.zoom = Math.max(0.1, Math.min(10, this.app.zoom));
-
-            canvas.style.transform = `scale(${this.app.zoom})`;
-            document.getElementById('zoomLevel').textContent = Math.round(this.app.zoom * 100) + '%';
-        });
     }
 
     setupHandTool() {

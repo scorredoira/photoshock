@@ -41,9 +41,6 @@
                     <button class="tool" data-tool="crop" title="Crop Tool (C)">
                         <span class="tool-icon">⬚</span>
                     </button>
-                    <button class="tool" data-tool="zoom" title="Zoom Tool (Z)">
-                        <span class="tool-icon">🔍</span>
-                    </button>
                     <button class="tool" data-tool="hand" title="Hand Tool (H)">
                         <span class="tool-icon">✋</span>
                     </button>
@@ -158,7 +155,23 @@
                         <div>Y: <span id="cursorY">0</span></div>
                         <div>W: <span id="canvasWidth">800</span></div>
                         <div>H: <span id="canvasHeight">600</span></div>
-                        <div>Zoom: <span id="zoomLevel">100%</span></div>
+                    </div>
+                </div>
+
+                <div class="panel navigator-panel">
+                    <div class="panel-header">
+                        <span>Navigator</span>
+                    </div>
+                    <div class="navigator-content">
+                        <div class="navigator-viewer">
+                            <canvas id="navigatorCanvas"></canvas>
+                            <div id="navigatorViewport" class="navigator-viewport"></div>
+                        </div>
+                        <div class="zoom-controls">
+                            <span class="zoom-label">Zoom:</span>
+                            <input type="range" id="zoomSlider" min="12.5" max="400" value="100" step="12.5">
+                            <span id="zoomLevel">100%</span>
+                        </div>
                     </div>
                 </div>
             </div>
