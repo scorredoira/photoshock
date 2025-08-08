@@ -869,10 +869,21 @@ class PhotoshopApp {
     }
     
     handleMouseDown(e) {
-        const rect = this.canvas.getBoundingClientRect();
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const wrapperRect = canvasWrapper.getBoundingClientRect();
         const zoom = this.zoom || 1;
-        const x = (e.clientX - rect.left) / zoom;
-        const y = (e.clientY - rect.top) / zoom;
+        
+        // Get coordinates relative to wrapper, then account for canvas position within wrapper
+        const wrapperX = e.clientX - wrapperRect.left;
+        const wrapperY = e.clientY - wrapperRect.top;
+        
+        // Calculate canvas position within wrapper (centered)
+        const canvasOffsetX = (wrapperRect.width - this.canvas.width * zoom) / 2;
+        const canvasOffsetY = (wrapperRect.height - this.canvas.height * zoom) / 2;
+        
+        // Final coordinates on the actual canvas
+        const x = (wrapperX - canvasOffsetX) / zoom;
+        const y = (wrapperY - canvasOffsetY) / zoom;
         
         // Auto-commit any active selection when clicking with non-select tools
         if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool !== 'select') {
@@ -904,10 +915,21 @@ class PhotoshopApp {
     }
     
     handleMouseMove(e) {
-        const rect = this.canvas.getBoundingClientRect();
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const wrapperRect = canvasWrapper.getBoundingClientRect();
         const zoom = this.zoom || 1;
-        const x = (e.clientX - rect.left) / zoom;
-        const y = (e.clientY - rect.top) / zoom;
+        
+        // Get coordinates relative to wrapper, then account for canvas position within wrapper
+        const wrapperX = e.clientX - wrapperRect.left;
+        const wrapperY = e.clientY - wrapperRect.top;
+        
+        // Calculate canvas position within wrapper (centered)
+        const canvasOffsetX = (wrapperRect.width - this.canvas.width * zoom) / 2;
+        const canvasOffsetY = (wrapperRect.height - this.canvas.height * zoom) / 2;
+        
+        // Final coordinates on the actual canvas
+        const x = (wrapperX - canvasOffsetX) / zoom;
+        const y = (wrapperY - canvasOffsetY) / zoom;
         
         document.getElementById('cursorX').textContent = Math.round(x);
         document.getElementById('cursorY').textContent = Math.round(y);
