@@ -203,11 +203,23 @@ class ToolsManager {
         canvas.addEventListener('mousedown', (e) => {
             if (this.app.currentTool !== 'select') return;
 
-            // Get coordinates relative to canvas, not wrapper
+            // Get coordinates relative to canvas, accounting for zoom
             const canvasRect = canvas.getBoundingClientRect();
-            selectStartX = e.clientX - canvasRect.left;
-            selectStartY = e.clientY - canvasRect.top;
+            const zoom = this.app.zoom || 1;
+            
+            // Adjust for zoom transformation
+            selectStartX = (e.clientX - canvasRect.left) / zoom;
+            selectStartY = (e.clientY - canvasRect.top) / zoom;
             selecting = true;
+            
+            console.log('SELECT START - Mouse position:', {
+                clientX: e.clientX,
+                clientY: e.clientY,
+                canvasRect: {left: canvasRect.left, top: canvasRect.top},
+                zoom: zoom,
+                selectStartX,
+                selectStartY
+            });
 
             if (this.selection) {
                 this.selection.remove();
@@ -244,10 +256,11 @@ class ToolsManager {
         canvas.addEventListener('mousemove', (e) => {
             if (!selecting || this.app.currentTool !== 'select') return;
 
-            // Get coordinates relative to canvas, not wrapper
+            // Get coordinates relative to canvas, accounting for zoom
             const canvasRect = canvas.getBoundingClientRect();
-            const currentX = e.clientX - canvasRect.left;
-            const currentY = e.clientY - canvasRect.top;
+            const zoom = this.app.zoom || 1;
+            const currentX = (e.clientX - canvasRect.left) / zoom;
+            const currentY = (e.clientY - canvasRect.top) / zoom;
 
             const x = Math.min(selectStartX, currentX);
             const y = Math.min(selectStartY, currentY);
@@ -256,14 +269,35 @@ class ToolsManager {
 
 
             // Convert canvas coordinates to wrapper coordinates for visual positioning
+            // The selection rectangle needs to be positioned considering the zoom
             const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
             const offsetX = canvasRect.left - wrapperRect.left;
             const offsetY = canvasRect.top - wrapperRect.top;
             
-            this.selection.style.left = (x + offsetX) + 'px';
-            this.selection.style.top = (y + offsetY) + 'px';
-            this.selection.style.width = width + 'px';
-            this.selection.style.height = height + 'px';
+            // Apply zoom to the visual position
+            const visualX = x * zoom + offsetX;
+            const visualY = y * zoom + offsetY;
+            const visualWidth = width * zoom;
+            const visualHeight = height * zoom;
+            
+            console.log('SELECT MOVE - Visual positioning:', {
+                selectionBounds: {x, y, width, height},
+                zoom: zoom,
+                wrapperRect: {left: wrapperRect.left, top: wrapperRect.top},
+                canvasRect: {left: canvasRect.left, top: canvasRect.top},
+                offset: {offsetX, offsetY},
+                visualPosition: {
+                    left: visualX,
+                    top: visualY,
+                    width: visualWidth,
+                    height: visualHeight
+                }
+            });
+            
+            this.selection.style.left = visualX + 'px';
+            this.selection.style.top = visualY + 'px';
+            this.selection.style.width = visualWidth + 'px';
+            this.selection.style.height = visualHeight + 'px';
             
             // Store the final bounds directly
             finalSelectionBounds = {x, y, width, height};
@@ -298,8 +332,9 @@ class ToolsManager {
             if (this.app.currentTool !== 'select') return;
             
             const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
+            const zoom = this.app.zoom || 1;
+            const x = (e.clientX - rect.left) / zoom;
+            const y = (e.clientY - rect.top) / zoom;
             
             // Check if click is inside selection
             if (x >= this.selectionBounds.x && x <= this.selectionBounds.x + this.selectionBounds.width &&
@@ -327,8 +362,9 @@ class ToolsManager {
             if (!this.movingSelection || this.app.currentTool !== 'select') return;
             
             const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
+            const zoom = this.app.zoom || 1;
+            const x = (e.clientX - rect.left) / zoom;
+            const y = (e.clientY - rect.top) / zoom;
             
             if (this.isContentMove) {
                 // Cmd/Ctrl + drag: Move CONTENT and selection rectangle together (PS 3.0 behavior)
@@ -404,6 +440,14 @@ class ToolsManager {
         const layer = this.app.layers[this.app.currentLayerIndex];
         if (!layer) return;
         
+        console.log('EXTRACT - Layer info:', {
+            position: {x: layer.x, y: layer.y},
+            size: {width: layer.width, height: layer.height},
+            canvas: {width: layer.canvas.width, height: layer.canvas.height},
+            scale: layer.scale
+        });
+        console.log('EXTRACT - Selection bounds:', this.selectionBounds);
+        
         // Store original position for restoration
         this.originalSelectionBounds = {
             x: this.selectionBounds.x,
@@ -459,6 +503,12 @@ class ToolsManager {
         const sourceWidth = intersectWidth / layer.scale.x;
         const sourceHeight = intersectHeight / layer.scale.y;
         
+        console.log('EXTRACT - Calculated source coords:', {
+            source: {x: sourceX, y: sourceY, width: sourceWidth, height: sourceHeight},
+            intersection: {x: intersectX, y: intersectY, width: intersectWidth, height: intersectHeight},
+            dest: {x: intersectX - canvasX, y: intersectY - canvasY}
+        });
+        
         // Draw the intersection area to the selection canvas
         // Position it within the selection based on the intersection offset
         const destX = intersectX - canvasX;
@@ -488,6 +538,8 @@ class ToolsManager {
         
         // Draw the moving content at the content position (canvas coordinates)
         const drawPos = this.contentPosition || this.selectionBounds;
+        
+        console.log('DRAW - Drawing content at:', drawPos);
         
         const ctx = this.app.ctx;
         ctx.drawImage(
@@ -623,12 +675,13 @@ class ToolsManager {
         const canvasRect = this.app.canvas.getBoundingClientRect();
         const offsetX = canvasRect.left - wrapperRect.left;
         const offsetY = canvasRect.top - wrapperRect.top;
+        const zoom = this.app.zoom || 1;
         
-        // Update the selection rectangle position (relative to canvas wrapper)
-        this.selection.style.left = (this.selectionBounds.x + offsetX) + 'px';
-        this.selection.style.top = (this.selectionBounds.y + offsetY) + 'px';
-        this.selection.style.width = this.selectionBounds.width + 'px';
-        this.selection.style.height = this.selectionBounds.height + 'px';
+        // Update the selection rectangle position (relative to canvas wrapper) considering zoom
+        this.selection.style.left = (this.selectionBounds.x * zoom + offsetX) + 'px';
+        this.selection.style.top = (this.selectionBounds.y * zoom + offsetY) + 'px';
+        this.selection.style.width = (this.selectionBounds.width * zoom) + 'px';
+        this.selection.style.height = (this.selectionBounds.height * zoom) + 'px';
     }
     
     clearSelection() {
