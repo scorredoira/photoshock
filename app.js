@@ -1229,6 +1229,18 @@ class PhotoshopApp {
                 case 'ArrowDown':
                 case 'ArrowLeft':
                 case 'ArrowRight':
+                    // Check if Cmd/Ctrl is pressed for text movement
+                    if (e.metaKey || e.ctrlKey) {
+                        e.preventDefault();
+                        this.moveTextWithKeyboard(e.key);
+                    } else {
+                        // Allow default behavior for cursor navigation, then update cursor
+                        setTimeout(() => {
+                            this.updateTextCursorFromTextarea();
+                            this.updateTextCursor();
+                        }, 0);
+                    }
+                    break;
                 case 'Home':
                 case 'End':
                     // Allow default behavior, then update cursor
@@ -1416,6 +1428,31 @@ class PhotoshopApp {
         // Add temporary listeners
         document.addEventListener('mousemove', handleMouseMove);
         document.addEventListener('mouseup', handleMouseUp);
+    }
+    
+    moveTextWithKeyboard(key) {
+        if (!this.activeTextEditor) return;
+        
+        const moveDistance = 1; // Move 1 pixel at a time for precision
+        
+        switch(key) {
+            case 'ArrowUp':
+                this.activeTextEditor.y -= moveDistance;
+                break;
+            case 'ArrowDown':
+                this.activeTextEditor.y += moveDistance;
+                break;
+            case 'ArrowLeft':
+                this.activeTextEditor.x -= moveDistance;
+                break;
+            case 'ArrowRight':
+                this.activeTextEditor.x += moveDistance;
+                break;
+        }
+        
+        // Update the visual position
+        this.updateTextCursor();
+        this.renderTextPreview();
     }
     
     // Method to detect if there's clickable text at given coordinates
