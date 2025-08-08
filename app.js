@@ -749,6 +749,14 @@ class PhotoshopApp {
                     y: pasteY
                 };
                 
+                // Set original selection bounds to where the content actually is now
+                this.toolsManager.originalSelectionBounds = {
+                    x: pasteX,
+                    y: pasteY,
+                    width: this.clipboard.width,
+                    height: this.clipboard.height
+                };
+                
                 // Create visual selection if it doesn't exist
                 if (!this.toolsManager.selection) {
                     this.toolsManager.selection = document.createElement('div');
@@ -767,7 +775,6 @@ class PhotoshopApp {
                     this.toolsManager.updateSelectionHandles();
                 }
                 
-                console.log('DEBUG: After paste, selection element exists?', !!this.toolsManager.selection);
             }
             
             this.showStatus(`Pasted selection as new layer (${this.clipboard.width}×${this.clipboard.height})`);

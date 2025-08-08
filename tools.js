@@ -849,10 +849,7 @@ class ToolsManager {
                 this.selectionBounds.x = this.contentPosition.x;
                 this.selectionBounds.y = this.contentPosition.y;
                 
-                console.log('DEBUG: Updating selection visual with bounds:', this.selectionBounds);
                 this.updateSelectionVisual();
-                console.log('DEBUG: Selection element style after update:', 
-                           this.selection ? this.selection.style.left + ', ' + this.selection.style.top : 'NO SELECTION ELEMENT');
                 
                 // Redraw canvas with moved content
                 this.drawMovingContent();
