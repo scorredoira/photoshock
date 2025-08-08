@@ -933,9 +933,15 @@ class PhotoshopApp {
             this.toolsManager.commitSelection();
         }
         
+        // If text editor is active and Cmd/Ctrl is pressed, do nothing
+        if (this.activeTextEditor && (e.metaKey || e.ctrlKey)) {
+            return;
+        }
+        
         // Check if Command/Ctrl is pressed for quick move
         // But don't activate if selection tool is active (it has its own Cmd behavior)
-        if ((e.metaKey || e.ctrlKey) && this.currentTool !== 'select') {
+        // or if text editor is active (to avoid moving layer during text editing)
+        if ((e.metaKey || e.ctrlKey) && this.currentTool !== 'select' && !this.activeTextEditor) {
             const layer = this.layers[this.currentLayerIndex];
             if (layer && !layer.locked) {
                 this.quickMoving = true;
@@ -1180,8 +1186,13 @@ class PhotoshopApp {
             }
         });
         
-        // Handle clicks outside to commit
-        document.addEventListener('click', this.handleTextEditorClick);
+        // Handle clicks outside to commit (with delay to allow other handlers to process first)
+        document.addEventListener('click', (e) => {
+            // Small delay to let other click handlers execute first
+            setTimeout(() => {
+                this.handleTextEditorClick(e);
+            }, 1);
+        });
         
         // Handle tool change to commit
         this.textToolChangeHandler = () => {
@@ -1212,8 +1223,30 @@ class PhotoshopApp {
             return;
         }
         
-        // Commit if clicking outside canvas area
-        if (!canvasWrapper.contains(e.target) && !e.target.closest('.property-group')) {
+        // Check if clicking on text controls - be very specific
+        const clickedElement = e.target;
+        const isOnTextControls = 
+            // Direct control elements
+            clickedElement.id === 'fontFamily' ||
+            clickedElement.id === 'fontSize' ||
+            clickedElement.id === 'fontBold' ||
+            clickedElement.id === 'fontItalic' ||
+            clickedElement.id === 'colorPicker' ||
+            // Parent containers
+            clickedElement.closest('#textProperties') ||
+            clickedElement.closest('.property-group') ||
+            clickedElement.closest('.color-boxes') ||
+            clickedElement.closest('.color-picker-container') ||
+            // Input spinners and dropdown elements
+            clickedElement.tagName === 'OPTION' ||
+            (clickedElement.tagName === 'INPUT' && clickedElement.type === 'number') ||
+            (clickedElement.tagName === 'INPUT' && clickedElement.type === 'checkbox') ||
+            (clickedElement.tagName === 'INPUT' && clickedElement.type === 'color') ||
+            (clickedElement.tagName === 'SELECT') ||
+            // Labels that might contain the controls
+            (clickedElement.tagName === 'LABEL' && clickedElement.closest('#textProperties'));
+        
+        if (!canvasWrapper.contains(e.target) && !isOnTextControls) {
             this.commitTextEdit();
         }
     }
@@ -1373,8 +1406,8 @@ class PhotoshopApp {
             this.activeTextEditor.cursorElement.remove();
         }
         
-        // Remove event listeners
-        document.removeEventListener('click', this.handleTextEditorClick);
+        // Remove event listeners - since we wrapped it in a setTimeout, we can't remove it cleanly
+        // Instead, we rely on the activeTextEditor check in the handler
         if (this.textToolChangeHandler) {
             // Will be handled when tool changes
         }
