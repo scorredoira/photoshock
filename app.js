@@ -546,23 +546,39 @@ class PhotoshopApp {
         const offsetY = (this.navigatorCanvas.height - scaledHeight) / 2;
         
         // Calculate visible area in canvas coordinates
-        const visibleWidth = canvasWrapperRect.width / this.zoom;
-        const visibleHeight = canvasWrapperRect.height / this.zoom;
+        const visibleWidth = canvasWrapper.clientWidth / this.zoom;
+        const visibleHeight = canvasWrapper.clientHeight / this.zoom;
         
         // Calculate viewport position and size in navigator
         const viewportWidth = Math.min(visibleWidth * scale, scaledWidth);
         const viewportHeight = Math.min(visibleHeight * scale, scaledHeight);
         
         // Calculate actual viewport position based on scroll
-        const scrollLeft = canvasWrapper.scrollLeft / this.zoom;
-        const scrollTop = canvasWrapper.scrollTop / this.zoom;
+        const scrollLeft = canvasWrapper.scrollLeft;
+        const scrollTop = canvasWrapper.scrollTop;
+        
+        // Use actual scrollable dimensions from the DOM
+        const maxScrollX = canvasWrapper.scrollWidth - canvasWrapper.clientWidth;
+        const maxScrollY = canvasWrapper.scrollHeight - canvasWrapper.clientHeight;
         
         // Calculate viewport position in navigator coordinates
-        const scrollRatioX = scrollLeft / Math.max(0.1, this.canvas.width - visibleWidth);
-        const scrollRatioY = scrollTop / Math.max(0.1, this.canvas.height - visibleHeight);
+        const scrollRatioX = maxScrollX > 0 ? scrollLeft / maxScrollX : 0;
+        const scrollRatioY = maxScrollY > 0 ? scrollTop / maxScrollY : 0;
         
         const maxMoveX = Math.max(0, scaledWidth - viewportWidth);
         const maxMoveY = Math.max(0, scaledHeight - viewportHeight);
+        
+        // Debug - let's see what's happening
+        if (scrollLeft > maxScrollX * 0.8) { // Only log when near the edge
+            console.log('Navigator viewport debug:', {
+                scrollLeft, scrollTop, maxScrollX, maxScrollY,
+                scrollRatioX, scrollRatioY,
+                maxMoveX, maxMoveY,
+                scaledWidth, scaledHeight,
+                viewportWidth, viewportHeight,
+                offsetX, offsetY
+            });
+        }
         
         const viewportX = offsetX + (scrollRatioX * maxMoveX);
         const viewportY = offsetY + (scrollRatioY * maxMoveY);
@@ -593,22 +609,21 @@ class PhotoshopApp {
             const deltaX = e.clientX - dragStartX;
             const deltaY = e.clientY - dragStartY;
             
-            // Calculate the movement in navigator space
+            // Simple approach: move the scroll directly proportional to mouse movement
+            const canvasWrapper = document.getElementById('canvasWrapper');
             const navigatorRect = this.navigatorCanvas.getBoundingClientRect();
-            const navigatorScale = this.navigatorCanvas.width / navigatorRect.width;
             
-            const moveX = deltaX * navigatorScale;
-            const moveY = deltaY * navigatorScale;
+            // Calculate how much we can scroll in total
+            const maxScrollX = canvasWrapper.scrollWidth - canvasWrapper.clientWidth;
+            const maxScrollY = canvasWrapper.scrollHeight - canvasWrapper.clientHeight;
             
-            // Convert to canvas space
-            const canvasScale = this.canvas.width / this.navigatorCanvas.width;
-            const canvasMove = Math.min(canvasScale, this.canvas.height / this.navigatorCanvas.height);
+            // Convert mouse movement to scroll movement
+            // If mouse moves across full navigator width, scroll should move the full scrollable amount
+            const scrollMoveX = (deltaX / navigatorRect.width) * maxScrollX;
+            const scrollMoveY = (deltaY / navigatorRect.height) * maxScrollY;
             
-            const canvasMoveX = moveX * canvasMove;
-            const canvasMoveY = moveY * canvasMove;
-            
-            // Move the canvas viewport (invert the movement direction)
-            this.panCanvas(canvasMoveX, canvasMoveY);
+            // Move the canvas viewport
+            this.panCanvas(scrollMoveX, scrollMoveY);
             
             dragStartX = e.clientX;
             dragStartY = e.clientY;
