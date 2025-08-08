@@ -237,6 +237,12 @@ class PhotoshopApp {
             if (this.activeTextEditor) {
                 this.renderTextPreview();
                 this.updateTextCursor();
+                // Restore focus to text editor after changing font
+                setTimeout(() => {
+                    if (this.activeTextEditor && this.activeTextEditor.element) {
+                        this.activeTextEditor.element.focus();
+                    }
+                }, 10);
             }
         });
         
@@ -248,6 +254,17 @@ class PhotoshopApp {
                 this.activeTextEditor.cursorElement.style.height = (this.toolSettings.text.size * (this.zoom || 1)) + 'px';
                 this.renderTextPreview();
                 this.updateTextCursor();
+            }
+        });
+        
+        // Also handle when fontSize input loses focus
+        document.getElementById('fontSize').addEventListener('blur', (e) => {
+            if (this.activeTextEditor) {
+                setTimeout(() => {
+                    if (this.activeTextEditor && this.activeTextEditor.element) {
+                        this.activeTextEditor.element.focus();
+                    }
+                }, 50); // Slightly longer delay for number inputs
             }
         });
         
@@ -933,8 +950,9 @@ class PhotoshopApp {
             this.toolsManager.commitSelection();
         }
         
-        // If text editor is active and Cmd/Ctrl is pressed, do nothing
+        // If text editor is active and Cmd/Ctrl is pressed, start text drag
         if (this.activeTextEditor && (e.metaKey || e.ctrlKey)) {
+            this.startTextDragImmediate(e);
             return;
         }
         
@@ -1128,12 +1146,48 @@ class PhotoshopApp {
         textarea.focus();
         
         // Prevent textarea from losing focus during text editing
-        textarea.addEventListener('blur', () => {
-            if (this.activeTextEditor) {
-                // Small delay to prevent focus fights
+        textarea.addEventListener('blur', (e) => {
+            if (!this.activeTextEditor) return;
+            
+            // Check if focus moved to a text control element
+            const focusedElement = document.activeElement;
+            const isTextControl = 
+                focusedElement && (
+                    focusedElement.id === 'fontFamily' ||
+                    focusedElement.id === 'fontSize' ||
+                    focusedElement.id === 'fontBold' ||
+                    focusedElement.id === 'fontItalic' ||
+                    focusedElement.id === 'colorPicker' ||
+                    focusedElement.closest('#textProperties') ||
+                    focusedElement.tagName === 'SELECT' ||
+                    (focusedElement.tagName === 'INPUT' && focusedElement.type === 'number') ||
+                    (focusedElement.tagName === 'INPUT' && focusedElement.type === 'checkbox') ||
+                    (focusedElement.tagName === 'INPUT' && focusedElement.type === 'color')
+                );
+            
+            // Only reclaim focus if it didn't go to a text control
+            if (!isTextControl && !this.textDragging) {
                 setTimeout(() => {
-                    if (this.activeTextEditor) {
-                        textarea.focus();
+                    if (this.activeTextEditor && document.activeElement !== textarea) {
+                        // Double check that focus didn't go to a text control in the meantime
+                        const currentFocus = document.activeElement;
+                        const isCurrentlyTextControl = 
+                            currentFocus && (
+                                currentFocus.id === 'fontFamily' ||
+                                currentFocus.id === 'fontSize' ||
+                                currentFocus.id === 'fontBold' ||
+                                currentFocus.id === 'fontItalic' ||
+                                currentFocus.id === 'colorPicker' ||
+                                currentFocus.closest('#textProperties') ||
+                                currentFocus.tagName === 'SELECT' ||
+                                (currentFocus.tagName === 'INPUT' && currentFocus.type === 'number') ||
+                                (currentFocus.tagName === 'INPUT' && currentFocus.type === 'checkbox') ||
+                                (currentFocus.tagName === 'INPUT' && currentFocus.type === 'color')
+                            );
+                        
+                        if (!isCurrentlyTextControl) {
+                            textarea.focus();
+                        }
                     }
                 }, 10);
             }
@@ -1205,21 +1259,31 @@ class PhotoshopApp {
     handleTextEditorClick = (e) => {
         if (!this.activeTextEditor) return;
         
+        // Ignore clicks immediately after finishing drag to prevent unwanted repositioning
+        if (this.justFinishedDragging) {
+            return;
+        }
+        
         // Don't commit if clicking on canvas (allow repositioning)
         const canvas = document.getElementById('mainCanvas');
         const canvasWrapper = document.getElementById('canvasWrapper');
         
         if (e.target === canvas) {
-            // Get click coordinates and update text position
-            const rect = canvas.getBoundingClientRect();
-            const zoom = this.zoom || 1;
-            const x = (e.clientX - rect.left) / zoom;
-            const y = (e.clientY - rect.top) / zoom;
-            
-            this.activeTextEditor.x = x;
-            this.activeTextEditor.y = y;
-            this.updateTextCursor();
-            this.renderTextPreview();
+            // Only drag if Cmd/Ctrl is pressed, otherwise just reposition
+            if (e.metaKey || e.ctrlKey) {
+                this.startTextDrag(e);
+            } else {
+                // Simple repositioning without drag
+                const rect = canvas.getBoundingClientRect();
+                const zoom = this.zoom || 1;
+                const x = (e.clientX - rect.left) / zoom;
+                const y = (e.clientY - rect.top) / zoom;
+                
+                this.activeTextEditor.x = x;
+                this.activeTextEditor.y = y;
+                this.updateTextCursor();
+                this.renderTextPreview();
+            }
             return;
         }
         
@@ -1249,6 +1313,110 @@ class PhotoshopApp {
         if (!canvasWrapper.contains(e.target) && !isOnTextControls) {
             this.commitTextEdit();
         }
+    }
+    
+    startTextDrag(e) {
+        const canvas = document.getElementById('mainCanvas');
+        const rect = canvas.getBoundingClientRect();
+        const zoom = this.zoom || 1;
+        
+        this.textDragging = true;
+        this.textDragStartX = e.clientX;
+        this.textDragStartY = e.clientY;
+        this.textDragInitialX = this.activeTextEditor.x;
+        this.textDragInitialY = this.activeTextEditor.y;
+        
+        canvas.style.cursor = 'move';
+        
+        // Add temporary mouse move and up listeners
+        const handleMouseMove = (moveEvent) => {
+            if (!this.textDragging || !this.activeTextEditor) return;
+            
+            const deltaX = (moveEvent.clientX - this.textDragStartX) / zoom;
+            const deltaY = (moveEvent.clientY - this.textDragStartY) / zoom;
+            
+            this.activeTextEditor.x = this.textDragInitialX + deltaX;
+            this.activeTextEditor.y = this.textDragInitialY + deltaY;
+            
+            this.updateTextCursor();
+            this.renderTextPreview();
+        };
+        
+        const handleMouseUp = () => {
+            this.textDragging = false;
+            canvas.style.cursor = 'text';
+            
+            // Set flag to prevent handleTextEditorClick from processing the next click event
+            this.justFinishedDragging = true;
+            setTimeout(() => {
+                this.justFinishedDragging = false;
+            }, 100);
+            
+            // Remove temporary listeners
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+            
+            // Refocus textarea after dragging
+            if (this.activeTextEditor && this.activeTextEditor.element) {
+                this.activeTextEditor.element.focus();
+            }
+        };
+        
+        // Add temporary listeners
+        document.addEventListener('mousemove', handleMouseMove);
+        document.addEventListener('mouseup', handleMouseUp);
+    }
+    
+    startTextDragImmediate(e) {
+        const canvas = document.getElementById('mainCanvas');
+        const rect = canvas.getBoundingClientRect();
+        const zoom = this.zoom || 1;
+        
+        this.textDragging = true;
+        this.textDragStartX = e.clientX;
+        this.textDragStartY = e.clientY;
+        this.textDragInitialX = this.activeTextEditor.x;
+        this.textDragInitialY = this.activeTextEditor.y;
+        
+        canvas.style.cursor = 'move';
+        
+        // Add temporary mouse move and up listeners
+        const handleMouseMove = (moveEvent) => {
+            if (!this.textDragging || !this.activeTextEditor) return;
+            
+            const deltaX = (moveEvent.clientX - this.textDragStartX) / zoom;
+            const deltaY = (moveEvent.clientY - this.textDragStartY) / zoom;
+            
+            this.activeTextEditor.x = this.textDragInitialX + deltaX;
+            this.activeTextEditor.y = this.textDragInitialY + deltaY;
+            
+            this.updateTextCursor();
+            this.renderTextPreview();
+        };
+        
+        const handleMouseUp = () => {
+            this.textDragging = false;
+            canvas.style.cursor = 'text';
+            
+            // Set flag to prevent handleTextEditorClick from processing the next click event
+            this.justFinishedDragging = true;
+            setTimeout(() => {
+                this.justFinishedDragging = false;
+            }, 100);
+            
+            // Remove temporary listeners
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+            
+            // Refocus textarea after dragging
+            if (this.activeTextEditor && this.activeTextEditor.element) {
+                this.activeTextEditor.element.focus();
+            }
+        };
+        
+        // Add temporary listeners
+        document.addEventListener('mousemove', handleMouseMove);
+        document.addEventListener('mouseup', handleMouseUp);
     }
     
     // Method to detect if there's clickable text at given coordinates
