@@ -10,6 +10,8 @@ class ToolsManager {
         this.cropMoveStartX = 0;
         this.cropMoveStartY = 0;
         this.cropStartBounds = null;
+        this.cropResizeStartX = 0;
+        this.cropResizeStartY = 0;
         this.selection = null;
         this.selectionBounds = null;
         this.originalSelectionBounds = null;
@@ -151,13 +153,10 @@ class ToolsManager {
             const wrapperRect = canvasWrapper.getBoundingClientRect();
             const zoom = this.app.zoom || 1;
             
-            // Check if clicking on existing crop handles
-            if (this.cropHandles && this.checkCropHandleClick(e)) {
-                return;
-            }
+            // Handles are managed by their own event listeners, so we don't need to check here
             
-            // Check if Cmd+click on existing crop area to move it
-            if ((e.ctrlKey || e.metaKey) && this.cropBounds) {
+            // If there's an existing crop area, handle clicks on it
+            if (this.cropBounds) {
                 const wrapperX = e.clientX - wrapperRect.left;
                 const wrapperY = e.clientY - wrapperRect.top;
                 const canvasOffsetX = (wrapperRect.width - this.app.canvas.width * zoom) / 2;
@@ -172,6 +171,7 @@ class ToolsManager {
                 if (wrapperX >= cropVisualX && wrapperX <= cropVisualX + cropVisualWidth &&
                     wrapperY >= cropVisualY && wrapperY <= cropVisualY + cropVisualHeight) {
                     
+                    // Regular click inside crop area moves it (like Photoshop 3.0)
                     this.movingCrop = true;
                     this.cropMoveStartX = wrapperX;
                     this.cropMoveStartY = wrapperY;
@@ -184,6 +184,7 @@ class ToolsManager {
                     this.app.showStatus('Moving crop area');
                     return;
                 }
+                // If clicking outside existing crop area, clear it and create new one
             }
 
             // Get coordinates relative to wrapper
@@ -197,6 +198,12 @@ class ToolsManager {
 
             // Clear existing crop area
             this.clearCropArea();
+            
+            // Clear any existing selection when starting crop
+            if (this.selection) {
+                this.selection.remove();
+                this.clearSelectionState();
+            }
 
             // Create new crop area
             this.cropArea = document.createElement('div');
@@ -215,6 +222,11 @@ class ToolsManager {
             const wrapperRect = canvasWrapper.getBoundingClientRect();
             const zoom = this.app.zoom || 1;
 
+            // Handle resizing crop area (managed by global event listeners now)
+            if (this.resizingCrop) {
+                return; // Skip - handled by global listeners
+            }
+            
             // Handle moving existing crop area
             if (this.movingCrop) {
                 const currentX = e.clientX - wrapperRect.left;
@@ -258,6 +270,11 @@ class ToolsManager {
 
         canvas.addEventListener('mouseup', (e) => {
             if (this.app.currentTool !== 'crop') return;
+            
+            // Handle end of crop area resizing (managed by global event listeners now)
+            if (this.resizingCrop) {
+                return; // Skip - handled by global listeners
+            }
             
             // Handle end of crop area movement
             if (this.movingCrop) {
@@ -371,6 +388,8 @@ class ToolsManager {
         this.cropMoveStartX = 0;
         this.cropMoveStartY = 0;
         this.cropStartBounds = null;
+        this.cropResizeStartX = 0;
+        this.cropResizeStartY = 0;
     }
     
     createCropHandles() {
@@ -427,6 +446,14 @@ class ToolsManager {
             handle.style.border = '1px solid #000';
             handle.style.pointerEvents = 'auto';
             handle.style.cursor = pos.cursor;
+            
+            // Add direct event listener to handle
+            handle.addEventListener('mousedown', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                this.startCropResize(e, pos.name);
+            });
+            
             this.cropHandles.appendChild(handle);
         });
         
@@ -486,6 +513,35 @@ class ToolsManager {
             height: this.cropBounds.height
         };
         
+        // Add global event listeners for drag
+        const handleMouseMove = (moveE) => {
+            if (!this.resizingCrop) return;
+            
+            const zoom = this.app.zoom || 1;
+            const currentX = moveE.clientX - wrapperRect.left;
+            const currentY = moveE.clientY - wrapperRect.top;
+            
+            const deltaX = (currentX - this.cropResizeStartX) / zoom;
+            const deltaY = (currentY - this.cropResizeStartY) / zoom;
+            
+            this.resizeCropBounds(deltaX, deltaY);
+            this.updateCropVisuals();
+        };
+        
+        const handleMouseUp = () => {
+            this.resizingCrop = false;
+            this.currentCropHandle = null;
+            this.app.showStatus('Press Enter to apply crop, Escape to cancel');
+            
+            // Remove global event listeners
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+        };
+        
+        // Add global event listeners
+        document.addEventListener('mousemove', handleMouseMove);
+        document.addEventListener('mouseup', handleMouseUp);
+        
         this.app.showStatus('Drag to resize crop area');
         e.stopPropagation();
         e.preventDefault();
@@ -538,6 +594,70 @@ class ToolsManager {
                 handle.style.top = pos.y + 'px';
             }
         });
+    }
+    
+    resizeCropBounds(deltaX, deltaY) {
+        if (!this.cropStartBounds || !this.currentCropHandle) return;
+        
+        const minSize = 10; // Minimum crop size
+        
+        // Calculate new bounds based on handle type
+        let newX = this.cropStartBounds.x;
+        let newY = this.cropStartBounds.y;
+        let newWidth = this.cropStartBounds.width;
+        let newHeight = this.cropStartBounds.height;
+        
+        switch (this.currentCropHandle) {
+            case 'tl': // Top-left
+                newX = this.cropStartBounds.x + deltaX;
+                newY = this.cropStartBounds.y + deltaY;
+                newWidth = this.cropStartBounds.width - deltaX;
+                newHeight = this.cropStartBounds.height - deltaY;
+                break;
+            case 'tr': // Top-right
+                newY = this.cropStartBounds.y + deltaY;
+                newWidth = this.cropStartBounds.width + deltaX;
+                newHeight = this.cropStartBounds.height - deltaY;
+                break;
+            case 'bl': // Bottom-left
+                newX = this.cropStartBounds.x + deltaX;
+                newWidth = this.cropStartBounds.width - deltaX;
+                newHeight = this.cropStartBounds.height + deltaY;
+                break;
+            case 'br': // Bottom-right
+                newWidth = this.cropStartBounds.width + deltaX;
+                newHeight = this.cropStartBounds.height + deltaY;
+                break;
+            case 't': // Top
+                newY = this.cropStartBounds.y + deltaY;
+                newHeight = this.cropStartBounds.height - deltaY;
+                break;
+            case 'r': // Right
+                newWidth = this.cropStartBounds.width + deltaX;
+                break;
+            case 'b': // Bottom
+                newHeight = this.cropStartBounds.height + deltaY;
+                break;
+            case 'l': // Left
+                newX = this.cropStartBounds.x + deltaX;
+                newWidth = this.cropStartBounds.width - deltaX;
+                break;
+        }
+        
+        // Ensure minimum size
+        if (newWidth < minSize || newHeight < minSize) return;
+        
+        // Keep within canvas bounds
+        newX = Math.max(0, newX);
+        newY = Math.max(0, newY);
+        newWidth = Math.min(newWidth, this.app.canvas.width - newX);
+        newHeight = Math.min(newHeight, this.app.canvas.height - newY);
+        
+        // Apply new bounds
+        this.cropBounds.x = newX;
+        this.cropBounds.y = newY;
+        this.cropBounds.width = newWidth;
+        this.cropBounds.height = newHeight;
     }
 
     setupSelectionTool() {

@@ -530,11 +530,13 @@ class PhotoshopApp {
         const ctx = clonedCanvas.getContext('2d');
         ctx.drawImage(this.toolsManager.selectedContent, 0, 0);
         
-        // Store in clipboard with metadata
+        // Store in clipboard with metadata including position
         this.clipboard = {
             canvas: clonedCanvas,
             width: clonedCanvas.width,
             height: clonedCanvas.height,
+            x: this.toolsManager.selectionBounds.x,
+            y: this.toolsManager.selectionBounds.y,
             type: 'selection'
         };
         
@@ -569,7 +571,7 @@ class PhotoshopApp {
     async pasteFromClipboard() {
         // First check for internal clipboard (selection)
         if (this.clipboard && this.clipboard.type === 'selection') {
-            this.createLayerFromCanvas(this.clipboard.canvas, 'Pasted Selection');
+            this.createLayerFromCanvas(this.clipboard.canvas, 'Pasted Selection', this.clipboard.x, this.clipboard.y);
             this.showStatus(`Pasted selection as new layer (${this.clipboard.width}×${this.clipboard.height})`);
             return;
         }
@@ -717,7 +719,7 @@ class PhotoshopApp {
         this.showStatus(`Layer "${name}" created`);
     }
     
-    createLayerFromCanvas(sourceCanvas, name) {
+    createLayerFromCanvas(sourceCanvas, name, x = 0, y = 0) {
         const layer = {
             id: Date.now(),
             name: name || `Layer ${this.layers.length}`,
@@ -726,8 +728,8 @@ class PhotoshopApp {
             opacity: 100,
             blendMode: 'normal',
             locked: false,
-            x: 0,
-            y: 0,
+            x: x,
+            y: y,
             width: sourceCanvas.width,
             height: sourceCanvas.height,
             rotation: 0,
