@@ -18,6 +18,9 @@ class PhotoshopApp {
         this.isTransformingHandle = false;
         this.currentHandle = null;
         
+        // Clipboard for copy/paste operations
+        this.clipboard = null;
+        
         this.toolSettings = {
             brush: {
                 size: 5,
@@ -126,9 +129,16 @@ class PhotoshopApp {
         
         document.querySelectorAll('.tool').forEach(btn => {
             btn.addEventListener('click', (e) => {
+                const newTool = btn.dataset.tool;
+                
+                // Auto-commit any active selection when changing tools
+                if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool === 'select' && newTool !== 'select') {
+                    this.toolsManager.commitSelection();
+                }
+                
                 document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));
                 btn.classList.add('active');
-                this.currentTool = btn.dataset.tool;
+                this.currentTool = newTool;
                 this.updateToolProperties();
                 this.updateCursor();
             });
@@ -279,6 +289,10 @@ class PhotoshopApp {
                     case 'o':
                         e.preventDefault();
                         document.getElementById('fileInput').click();
+                        break;
+                    case 'c':
+                        e.preventDefault();
+                        this.copySelection();
                         break;
                     case 'v':
                         e.preventDefault();
@@ -490,6 +504,31 @@ class PhotoshopApp {
         });
     }
     
+    copySelection() {
+        // Only copy if there's an active selection with content
+        if (!this.toolsManager || !this.toolsManager.selectedContent || !this.toolsManager.selectionBounds) {
+            this.showStatus('No selection to copy');
+            return;
+        }
+        
+        // Clone the selected content to clipboard
+        const clonedCanvas = document.createElement('canvas');
+        clonedCanvas.width = this.toolsManager.selectedContent.width;
+        clonedCanvas.height = this.toolsManager.selectedContent.height;
+        const ctx = clonedCanvas.getContext('2d');
+        ctx.drawImage(this.toolsManager.selectedContent, 0, 0);
+        
+        // Store in clipboard with metadata
+        this.clipboard = {
+            canvas: clonedCanvas,
+            width: clonedCanvas.width,
+            height: clonedCanvas.height,
+            type: 'selection'
+        };
+        
+        this.showStatus(`Copied selection (${clonedCanvas.width}×${clonedCanvas.height})`);
+    }
+    
     setupClipboard() {
         document.addEventListener('paste', async (e) => {
             e.preventDefault();
@@ -516,6 +555,14 @@ class PhotoshopApp {
     }
     
     async pasteFromClipboard() {
+        // First check for internal clipboard (selection)
+        if (this.clipboard && this.clipboard.type === 'selection') {
+            this.createLayerFromCanvas(this.clipboard.canvas, 'Pasted Selection');
+            this.showStatus(`Pasted selection as new layer (${this.clipboard.width}×${this.clipboard.height})`);
+            return;
+        }
+        
+        // Fallback to system clipboard
         try {
             const clipboardItems = await navigator.clipboard.read();
             for (const item of clipboardItems) {
@@ -533,12 +580,14 @@ class PhotoshopApp {
                         };
                         
                         reader.readAsDataURL(blob);
-                        break;
+                        return;
                     }
                 }
             }
+            this.showStatus('No image found in clipboard');
         } catch (err) {
-            console.log('Failed to read clipboard');
+            this.showStatus('Failed to read clipboard');
+            console.log('Failed to read clipboard:', err);
         }
     }
     
@@ -622,6 +671,37 @@ class PhotoshopApp {
         this.renderCanvas();
         
         // In PS 3.0, images loaded without auto-transform
+        this.showStatus(`Layer "${name}" created`);
+    }
+    
+    createLayerFromCanvas(sourceCanvas, name) {
+        const layer = {
+            id: Date.now(),
+            name: name || `Layer ${this.layers.length}`,
+            canvas: document.createElement('canvas'),
+            visible: true,
+            opacity: 100,
+            blendMode: 'normal',
+            locked: false,
+            x: 0,
+            y: 0,
+            width: sourceCanvas.width,
+            height: sourceCanvas.height,
+            rotation: 0,
+            scale: { x: 1, y: 1 }
+        };
+        
+        layer.canvas.width = sourceCanvas.width;
+        layer.canvas.height = sourceCanvas.height;
+        const ctx = layer.canvas.getContext('2d');
+        ctx.drawImage(sourceCanvas, 0, 0);
+        
+        this.layers.push(layer);
+        this.currentLayerIndex = this.layers.length - 1;
+        this.saveHistory();
+        this.updateLayersList();
+        this.renderCanvas();
+        
         this.showStatus(`Layer "${name}" created`);
     }
     
@@ -754,6 +834,11 @@ class PhotoshopApp {
         const rect = this.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+        
+        // Auto-commit any active selection when clicking with non-select tools
+        if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool !== 'select') {
+            this.toolsManager.commitSelection();
+        }
         
         // Check if Command/Ctrl is pressed for quick move
         // But don't activate if selection tool is active (it has its own Cmd behavior)
@@ -891,6 +976,11 @@ class PhotoshopApp {
     }
     
     selectTool(tool) {
+        // Auto-commit any active selection when changing tools
+        if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool === 'select' && tool !== 'select') {
+            this.toolsManager.commitSelection();
+        }
+        
         document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));
         document.querySelector(`[data-tool="${tool}"]`).classList.add('active');
         this.currentTool = tool;

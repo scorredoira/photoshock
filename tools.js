@@ -32,12 +32,32 @@ class ToolsManager {
             if (this.app.currentTool !== 'move') return;
 
             const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
+            const zoom = this.app.zoom || 1;
+            const x = (e.clientX - rect.left) / zoom;
+            const y = (e.clientY - rect.top) / zoom;
 
             const layer = this.app.layers[this.app.currentLayerIndex];
             if (!layer || layer.locked) return;
 
+            // If there's a selection with content, move the selection content instead of the layer
+            if (this.selectionBounds && this.selectedContent) {
+                // Check if click is inside selection bounds
+                if (x >= this.selectionBounds.x && 
+                    x <= this.selectionBounds.x + this.selectionBounds.width &&
+                    y >= this.selectionBounds.y && 
+                    y <= this.selectionBounds.y + this.selectionBounds.height) {
+                    
+                    // Start moving selection content
+                    this.isContentMove = true;
+                    this.movingSelection = true;
+                    this.selectionMoveStartX = x;
+                    this.selectionMoveStartY = y;
+                    canvas.style.cursor = 'grabbing';
+                    return;
+                }
+            }
+
+            // Default behavior: move entire layer
             this.movingLayer = true;
             this.moveStartX = x - layer.x;
             this.moveStartY = y - layer.y;
@@ -46,27 +66,64 @@ class ToolsManager {
         });
 
         canvas.addEventListener('mousemove', (e) => {
-            if (!this.movingLayer || this.app.currentTool !== 'move') return;
-
+            if (this.app.currentTool !== 'move') return;
+            
             const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
+            const zoom = this.app.zoom || 1;
+            const x = (e.clientX - rect.left) / zoom;
+            const y = (e.clientY - rect.top) / zoom;
 
-            const layer = this.app.layers[this.app.currentLayerIndex];
-            if (!layer) return;
+            // Handle selection content movement
+            if (this.movingSelection && this.isContentMove) {
+                const deltaX = x - this.selectionMoveStartX;
+                const deltaY = y - this.selectionMoveStartY;
+                
+                // Clear original area only on first move
+                if (!this.hasBeenMoved) {
+                    this.clearOriginalArea();
+                    this.hasBeenMoved = true;
+                }
+                
+                // Move the selection rectangle to follow the content
+                if (this.selectionBounds) {
+                    this.selectionBounds.x = this.originalSelectionBounds.x + deltaX;
+                    this.selectionBounds.y = this.originalSelectionBounds.y + deltaY;
+                    this.updateSelectionVisual();
+                }
+                
+                // Update content position
+                this.contentPosition = {
+                    x: this.originalSelectionBounds.x + deltaX,
+                    y: this.originalSelectionBounds.y + deltaY
+                };
+                
+                this.app.renderCanvas();
+                return;
+            }
+            
+            // Handle layer movement
+            if (this.movingLayer) {
+                const layer = this.app.layers[this.app.currentLayerIndex];
+                if (!layer) return;
 
-            layer.x = x - this.moveStartX;
-            layer.y = y - this.moveStartY;
+                layer.x = x - this.moveStartX;
+                layer.y = y - this.moveStartY;
 
-            this.app.renderCanvas();
+                this.app.renderCanvas();
 
-            if (this.app.transform) {
-                this.app.updateTransformHandles();
+                if (this.app.transform) {
+                    this.app.updateTransformHandles();
+                }
             }
         });
 
         canvas.addEventListener('mouseup', () => {
-            if (this.movingLayer) {
+            if (this.movingSelection && this.isContentMove) {
+                this.movingSelection = false;
+                this.isContentMove = false;
+                canvas.style.cursor = 'move';
+                // Don't save history yet - user can still move or commit
+            } else if (this.movingLayer) {
                 this.movingLayer = false;
                 canvas.style.cursor = 'move';
                 this.app.saveHistory();
@@ -209,11 +266,30 @@ class ToolsManager {
             // Adjust for zoom transformation
             selectStartX = (e.clientX - canvasRect.left) / zoom;
             selectStartY = (e.clientY - canvasRect.top) / zoom;
-            selecting = true;
             
+            // Check if we should move existing selection content with Cmd/Ctrl
+            if ((e.ctrlKey || e.metaKey) && this.selectionBounds && this.selectedContent) {
+                // Check if click is inside selection bounds
+                if (selectStartX >= this.selectionBounds.x && 
+                    selectStartX <= this.selectionBounds.x + this.selectionBounds.width &&
+                    selectStartY >= this.selectionBounds.y && 
+                    selectStartY <= this.selectionBounds.y + this.selectionBounds.height) {
+                    
+                    // Start moving selection content instead of creating new selection
+                    this.isContentMove = true;
+                    this.movingSelection = true;
+                    this.selectionMoveStartX = selectStartX;
+                    this.selectionMoveStartY = selectStartY;
+                    return;
+                }
+            }
+            
+            selecting = true;
 
+            // Clear previous selection (don't auto-commit on new selection)
             if (this.selection) {
                 this.selection.remove();
+                this.clearSelectionState();
             }
 
             this.selection = document.createElement('div');
@@ -959,6 +1035,10 @@ class ToolsManager {
             this.selection.remove();
             this.selection = null;
         }
+        this.clearSelectionState();
+    }
+    
+    clearSelectionState() {
         this.selectionBounds = null;
         this.originalSelectionBounds = null;
         this.selectedContent = null;
