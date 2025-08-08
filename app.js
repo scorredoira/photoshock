@@ -473,8 +473,8 @@ class PhotoshopApp {
             opacity: 100,
             blendMode: 'normal',
             locked: false,
-            x: Math.max(0, (this.canvas.width - img.width) / 2), // Center horizontally
-            y: Math.max(0, (this.canvas.height - img.height) / 2), // Center vertically
+            x: 0, // Don't center, just place at 0,0
+            y: 0, // Don't center, just place at 0,0
             width: img.width,
             height: img.height,
             rotation: 0,

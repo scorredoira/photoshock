@@ -451,14 +451,13 @@ class ToolsManager {
         const intersectHeight = intersectBottom - intersectY;
         
         // Convert intersection to layer's source canvas coordinates
-        // The layer is rendered at size (layer.width * layer.scale.x), but the canvas might be different size
-        const renderedToCanvasX = layer.canvas.width / (layer.width * layer.scale.x);
-        const renderedToCanvasY = layer.canvas.height / (layer.height * layer.scale.y);
-        
-        const sourceX = (intersectX - layer.x) * renderedToCanvasX;
-        const sourceY = (intersectY - layer.y) * renderedToCanvasY;
-        const sourceWidth = intersectWidth * renderedToCanvasX;
-        const sourceHeight = intersectHeight * renderedToCanvasY;
+        // For imported images: layer.canvas.width == layer.width (before scaling)
+        // The layer is rendered at (layer.x, layer.y) with size (layer.width * layer.scale.x)
+        // So we just need to account for the scale, not a size difference
+        const sourceX = (intersectX - layer.x) / layer.scale.x;
+        const sourceY = (intersectY - layer.y) / layer.scale.y;
+        const sourceWidth = intersectWidth / layer.scale.x;
+        const sourceHeight = intersectHeight / layer.scale.y;
         
         // Draw the intersection area to the selection canvas
         // Position it within the selection based on the intersection offset
@@ -544,13 +543,10 @@ class ToolsManager {
         
         // Calculate destination on layer canvas
         // Convert from rendered coordinates to layer canvas coordinates
-        const renderedToCanvasX = layer.canvas.width / (layer.width * layer.scale.x);
-        const renderedToCanvasY = layer.canvas.height / (layer.height * layer.scale.y);
-        
-        const destX = (intersectX - layer.x) * renderedToCanvasX;
-        const destY = (intersectY - layer.y) * renderedToCanvasY;
-        const destWidth = intersectWidth * renderedToCanvasX;
-        const destHeight = intersectHeight * renderedToCanvasY;
+        const destX = (intersectX - layer.x) / layer.scale.x;
+        const destY = (intersectY - layer.y) / layer.scale.y;
+        const destWidth = intersectWidth / layer.scale.x;
+        const destHeight = intersectHeight / layer.scale.y;
         
         // Draw the content back to the layer at final position
         const layerCtx = layer.canvas.getContext('2d');
@@ -599,14 +595,13 @@ class ToolsManager {
         const intersectHeight = intersectBottom - intersectY;
         
         // Convert intersection to layer's source canvas coordinates
-        // The layer is rendered at size (layer.width * layer.scale.x), but the canvas might be different size
-        const renderedToCanvasX = layer.canvas.width / (layer.width * layer.scale.x);
-        const renderedToCanvasY = layer.canvas.height / (layer.height * layer.scale.y);
-        
-        const sourceX = (intersectX - layer.x) * renderedToCanvasX;
-        const sourceY = (intersectY - layer.y) * renderedToCanvasY;
-        const sourceWidth = intersectWidth * renderedToCanvasX;
-        const sourceHeight = intersectHeight * renderedToCanvasY;
+        // For imported images: layer.canvas.width == layer.width (before scaling)
+        // The layer is rendered at (layer.x, layer.y) with size (layer.width * layer.scale.x)
+        // So we just need to account for the scale, not a size difference
+        const sourceX = (intersectX - layer.x) / layer.scale.x;
+        const sourceY = (intersectY - layer.y) / layer.scale.y;
+        const sourceWidth = intersectWidth / layer.scale.x;
+        const sourceHeight = intersectHeight / layer.scale.y;
         
         const layerCtx = layer.canvas.getContext('2d');
         layerCtx.clearRect(
