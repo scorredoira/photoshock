@@ -450,6 +450,7 @@ class PhotoshopApp {
         this.zoomSlider = document.getElementById('zoomSlider');
         this.zoomLevel = document.getElementById('zoomLevel');
         
+        
         // Set navigator canvas size
         this.navigatorCanvas.width = 120;
         this.navigatorCanvas.height = 90;
@@ -462,6 +463,14 @@ class PhotoshopApp {
         
         // Setup navigator viewport dragging
         this.setupNavigatorViewport();
+        
+        // Update navigator when canvas wrapper is scrolled
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        if (canvasWrapper) {
+            canvasWrapper.addEventListener('scroll', () => {
+                this.updateNavigatorViewport();
+            });
+        }
         
         // Initial update
         this.updateNavigator();
@@ -544,9 +553,19 @@ class PhotoshopApp {
         const viewportWidth = Math.min(visibleWidth * scale, scaledWidth);
         const viewportHeight = Math.min(visibleHeight * scale, scaledHeight);
         
-        // Position viewport (for now, centered)
-        const viewportX = offsetX + (scaledWidth - viewportWidth) / 2;
-        const viewportY = offsetY + (scaledHeight - viewportHeight) / 2;
+        // Calculate actual viewport position based on scroll
+        const scrollLeft = canvasWrapper.scrollLeft / this.zoom;
+        const scrollTop = canvasWrapper.scrollTop / this.zoom;
+        
+        // Calculate viewport position in navigator coordinates
+        const scrollRatioX = scrollLeft / Math.max(0.1, this.canvas.width - visibleWidth);
+        const scrollRatioY = scrollTop / Math.max(0.1, this.canvas.height - visibleHeight);
+        
+        const maxMoveX = Math.max(0, scaledWidth - viewportWidth);
+        const maxMoveY = Math.max(0, scaledHeight - viewportHeight);
+        
+        const viewportX = offsetX + (scrollRatioX * maxMoveX);
+        const viewportY = offsetY + (scrollRatioY * maxMoveY);
         
         // Update viewport element
         this.navigatorViewport.style.left = viewportX + 'px';
@@ -556,22 +575,72 @@ class PhotoshopApp {
     }
     
     setupNavigatorViewport() {
-        // For now, just make it draggable (full navigation implementation would be more complex)
         let dragging = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
         
         this.navigatorViewport.addEventListener('mousedown', (e) => {
             e.preventDefault();
             dragging = true;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            this.navigatorViewport.style.cursor = 'move';
         });
         
         document.addEventListener('mousemove', (e) => {
             if (!dragging) return;
-            // Navigation implementation could be added here
+            
+            const deltaX = e.clientX - dragStartX;
+            const deltaY = e.clientY - dragStartY;
+            
+            // Calculate the movement in navigator space
+            const navigatorRect = this.navigatorCanvas.getBoundingClientRect();
+            const navigatorScale = this.navigatorCanvas.width / navigatorRect.width;
+            
+            const moveX = deltaX * navigatorScale;
+            const moveY = deltaY * navigatorScale;
+            
+            // Convert to canvas space
+            const canvasScale = this.canvas.width / this.navigatorCanvas.width;
+            const canvasMove = Math.min(canvasScale, this.canvas.height / this.navigatorCanvas.height);
+            
+            const canvasMoveX = moveX * canvasMove;
+            const canvasMoveY = moveY * canvasMove;
+            
+            // Move the canvas viewport (invert the movement direction)
+            this.panCanvas(canvasMoveX, canvasMoveY);
+            
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
         });
         
         document.addEventListener('mouseup', () => {
-            dragging = false;
+            if (dragging) {
+                dragging = false;
+                this.navigatorViewport.style.cursor = 'default';
+            }
         });
+    }
+    
+    panCanvas(deltaX, deltaY) {
+        // Get canvas wrapper to pan the view
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        if (!canvasWrapper) return;
+        
+        // Get current scroll position
+        const currentScrollLeft = canvasWrapper.scrollLeft;
+        const currentScrollTop = canvasWrapper.scrollTop;
+        
+        // Calculate new scroll position
+        const newScrollLeft = currentScrollLeft + deltaX;
+        const newScrollTop = currentScrollTop + deltaY;
+        
+        // Apply the pan
+        canvasWrapper.scrollLeft = newScrollLeft;
+        canvasWrapper.scrollTop = newScrollTop;
+        
+        // Update navigator viewport after panning
+        this.updateNavigatorViewport();
     }
     
     copySelection() {
