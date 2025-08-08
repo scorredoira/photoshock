@@ -725,16 +725,17 @@ class PhotoshopApp {
             // Automatically switch to selection tool and create selection for the new layer
             this.selectTool('select');
             
-            // Create a selection for the pasted content
+            // Create a selection for the pasted content - at the ACTUAL layer position
             if (this.toolsManager) {
+                // The selection should be exactly where the layer is visible
                 this.toolsManager.selectionBounds = {
-                    x: pasteX,
-                    y: pasteY,
+                    x: pasteX,  // Where the layer actually is
+                    y: pasteY,  // Where the layer actually is
                     width: this.clipboard.width,
                     height: this.clipboard.height
                 };
                 
-                // Store the content of the new selection
+                // Store the content from clipboard (this is correct)
                 const tempCanvas = document.createElement('canvas');
                 tempCanvas.width = this.clipboard.width;
                 tempCanvas.height = this.clipboard.height;
@@ -742,10 +743,31 @@ class PhotoshopApp {
                 tempCtx.drawImage(this.clipboard.canvas, 0, 0);
                 this.toolsManager.selectedContent = tempCanvas;
                 
+                // Set content position to match where the layer actually is
+                this.toolsManager.contentPosition = {
+                    x: pasteX,
+                    y: pasteY
+                };
+                
+                // Create visual selection if it doesn't exist
+                if (!this.toolsManager.selection) {
+                    this.toolsManager.selection = document.createElement('div');
+                    this.toolsManager.selection.style.position = 'absolute';
+                    this.toolsManager.selection.style.border = '1px dashed #000';
+                    this.toolsManager.selection.style.pointerEvents = 'none';
+                    this.toolsManager.selection.className = 'selection-box';
+                    document.getElementById('canvasWrapper').appendChild(this.toolsManager.selection);
+                }
+                
+                // Update the visual selection
+                this.toolsManager.updateSelectionVisual();
+                
                 // Update the transform handles
                 if (this.toolsManager.updateSelectionHandles) {
                     this.toolsManager.updateSelectionHandles();
                 }
+                
+                console.log('DEBUG: After paste, selection element exists?', !!this.toolsManager.selection);
             }
             
             this.showStatus(`Pasted selection as new layer (${this.clipboard.width}×${this.clipboard.height})`);
@@ -903,9 +925,8 @@ class PhotoshopApp {
         this.canvas.width = img.width;
         this.canvas.height = img.height;
         
-        // Clear again after resize to ensure it's clean
-        this.ctx.fillStyle = 'white';
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        // Clear canvas to ensure it's clean (transparent)
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         
         // Update canvas dimensions display
         document.getElementById('canvasWidth').textContent = img.width;
