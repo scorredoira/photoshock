@@ -17,6 +17,9 @@ Este es un mini clon de Adobe Photoshop 3.0 desarrollado en HTML, CSS y JavaScri
 ### 🛠️ Herramientas Básicas
 - **Move Tool (V)** - Mover capas con transformaciones en tiempo real
 - **Selection Tool (M)** - Selección rectangular con "marching ants"
+  - Sin Ctrl/Cmd: Mueve solo el rectángulo de selección
+  - Con Ctrl/Cmd: Mueve el rectángulo y el contenido seleccionado
+  - Enter: Aplica los cambios / Escape: Cancela la selección
 - **Brush Tool (B)** - Pincel con tamaño, opacidad y dureza ajustables
 - **Eraser Tool (E)** - Borrador con configuraciones similares al pincel
 - **Text Tool (T)** - Insertar texto con fuente, tamaño y estilo personalizable
@@ -57,8 +60,10 @@ Este es un mini clon de Adobe Photoshop 3.0 desarrollado en HTML, CSS y JavaScri
 - **Ctrl+O** - Abrir imagen
 - **Ctrl+S** - Guardar
 - **Delete** - Eliminar capa actual
-- **Enter** - Aplicar transformación
-- **Escape** - Cancelar transformación
+- **Enter** - Aplicar transformación/selección
+- **Escape** - Cancelar transformación/selección
+- **Flechas** - Con selección activa: mueve rectángulo
+- **Ctrl/Cmd+Flechas** - Con selección activa: mueve contenido
 
 ### 🎯 Características Avanzadas
 - **Sistema de historial** - Deshacer/rehacer ilimitado

@@ -321,7 +321,8 @@ class PhotoshopApp {
                     e.preventDefault();
                     return;
                 }
-            } else {
+            } else if (!e.ctrlKey && !e.metaKey) {
+                // Only handle tool shortcuts when Ctrl/Cmd is NOT pressed
                 switch(e.key.toLowerCase()) {
                     case 'b':
                         this.selectTool('brush');
@@ -621,7 +622,8 @@ class PhotoshopApp {
         const y = e.clientY - rect.top;
         
         // Check if Command/Ctrl is pressed for quick move
-        if (e.metaKey || e.ctrlKey) {
+        // But don't activate if selection tool is active (it has its own Cmd behavior)
+        if ((e.metaKey || e.ctrlKey) && this.currentTool !== 'select') {
             const layer = this.layers[this.currentLayerIndex];
             if (layer && !layer.locked) {
                 this.quickMoving = true;
@@ -666,7 +668,8 @@ class PhotoshopApp {
         }
         
         // Update cursor if Command/Ctrl is pressed
-        if ((e.metaKey || e.ctrlKey) && !this.isDrawing) {
+        // But not for selection tool (it manages its own cursor)
+        if ((e.metaKey || e.ctrlKey) && !this.isDrawing && this.currentTool !== 'select') {
             this.canvas.style.cursor = 'move';
         } else if (!this.isDrawing) {
             this.updateCursor();

@@ -203,10 +203,10 @@ class ToolsManager {
         canvas.addEventListener('mousedown', (e) => {
             if (this.app.currentTool !== 'select') return;
 
-            // Get coordinates relative to canvas wrapper, not canvas
-            const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
-            selectStartX = e.clientX - wrapperRect.left;
-            selectStartY = e.clientY - wrapperRect.top;
+            // Get coordinates relative to canvas, not wrapper
+            const canvasRect = canvas.getBoundingClientRect();
+            selectStartX = e.clientX - canvasRect.left;
+            selectStartY = e.clientY - canvasRect.top;
             selecting = true;
 
             if (this.selection) {
@@ -244,10 +244,10 @@ class ToolsManager {
         canvas.addEventListener('mousemove', (e) => {
             if (!selecting || this.app.currentTool !== 'select') return;
 
-            // Get coordinates relative to canvas wrapper, not canvas
-            const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
-            const currentX = e.clientX - wrapperRect.left;
-            const currentY = e.clientY - wrapperRect.top;
+            // Get coordinates relative to canvas, not wrapper
+            const canvasRect = canvas.getBoundingClientRect();
+            const currentX = e.clientX - canvasRect.left;
+            const currentY = e.clientY - canvasRect.top;
 
             const x = Math.min(selectStartX, currentX);
             const y = Math.min(selectStartY, currentY);
@@ -255,8 +255,13 @@ class ToolsManager {
             const height = Math.abs(currentY - selectStartY);
 
 
-            this.selection.style.left = x + 'px';
-            this.selection.style.top = y + 'px';
+            // Convert canvas coordinates to wrapper coordinates for visual positioning
+            const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+            const offsetX = canvasRect.left - wrapperRect.left;
+            const offsetY = canvasRect.top - wrapperRect.top;
+            
+            this.selection.style.left = (x + offsetX) + 'px';
+            this.selection.style.top = (y + offsetY) + 'px';
             this.selection.style.width = width + 'px';
             this.selection.style.height = height + 'px';
             
@@ -274,8 +279,6 @@ class ToolsManager {
 
     setupSelectionMove(bounds) {
         if (!this.selection || !bounds) return;
-        
-        console.log('FINAL BOUNDS FROM MOUSE:', bounds);
         
         // Use the bounds passed directly from mouse event
         this.selectionBounds = {
@@ -346,11 +349,9 @@ class ToolsManager {
                 // Redraw canvas with moved content
                 this.drawMovingContent();
             } else {
-                // Normal drag: Move SELECTION RECTANGLE
+                // Normal drag: Move SELECTION RECTANGLE ONLY (not content)
                 const newX = x - this.selectionMoveStartX;
                 const newY = y - this.selectionMoveStartY;
-                const deltaX = newX - this.selectionBounds.x;
-                const deltaY = newY - this.selectionBounds.y;
                 
                 this.selectionBounds.x = newX;
                 this.selectionBounds.y = newY;
@@ -358,12 +359,9 @@ class ToolsManager {
                 // Update visual selection rectangle
                 this.updateSelectionVisual();
                 
-                // If content was moved, move it along with the selection
-                if (this.contentPosition) {
-                    this.contentPosition.x += deltaX;
-                    this.contentPosition.y += deltaY;
-                    this.drawMovingContent();
-                }
+                // Don't re-extract content, keep the original selected content
+                // Just redraw to maintain visual consistency
+                this.app.renderCanvas();
             }
         };
         
@@ -419,42 +417,63 @@ class ToolsManager {
         canvas.height = this.selectionBounds.height;
         const ctx = canvas.getContext('2d');
         
+        // Selection bounds are in canvas coordinates
+        // We need to map them to layer's source canvas coordinates
+        const canvasX = this.selectionBounds.x;
+        const canvasY = this.selectionBounds.y;
         
-        console.log('EXTRACTING with bounds:', this.selectionBounds);
-        console.log('From layer size:', {w: layer.canvas.width, h: layer.canvas.height});
+        // Calculate where the selection intersects with the layer
+        // Layer is rendered at (layer.x, layer.y) with size (layer.width * scale.x, layer.height * scale.y)
+        const renderedLayerWidth = layer.width * layer.scale.x;
+        const renderedLayerHeight = layer.height * layer.scale.y;
         
-        // Get the actual canvas and wrapper positions to verify alignment
-        const canvasRect = this.app.canvas.getBoundingClientRect();
-        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        // Check if selection intersects with layer
+        if (canvasX >= layer.x + renderedLayerWidth || 
+            canvasY >= layer.y + renderedLayerHeight ||
+            canvasX + this.selectionBounds.width <= layer.x ||
+            canvasY + this.selectionBounds.height <= layer.y) {
+            // Selection doesn't intersect with layer
+            this.selectedContent = canvas; // Empty canvas
+            this.hasBeenMoved = false;
+            this.contentPosition = {
+                x: this.selectionBounds.x,
+                y: this.selectionBounds.y
+            };
+            return;
+        }
         
-        console.log('Canvas rect:', canvasRect);
-        console.log('Wrapper rect:', wrapperRect);
-        console.log('Offset between wrapper and canvas:', {
-            x: canvasRect.left - wrapperRect.left,
-            y: canvasRect.top - wrapperRect.top
-        });
+        // Calculate the intersection area in canvas coordinates
+        const intersectX = Math.max(canvasX, layer.x);
+        const intersectY = Math.max(canvasY, layer.y);
+        const intersectRight = Math.min(canvasX + this.selectionBounds.width, layer.x + renderedLayerWidth);
+        const intersectBottom = Math.min(canvasY + this.selectionBounds.height, layer.y + renderedLayerHeight);
+        const intersectWidth = intersectRight - intersectX;
+        const intersectHeight = intersectBottom - intersectY;
         
-        // Adjust coordinates from wrapper space to canvas space
-        const offsetX = canvasRect.left - wrapperRect.left;
-        const offsetY = canvasRect.top - wrapperRect.top;
+        // Convert intersection to layer's source canvas coordinates
+        // The layer is rendered at size (layer.width * layer.scale.x), but the canvas might be different size
+        const renderedToCanvasX = layer.canvas.width / (layer.width * layer.scale.x);
+        const renderedToCanvasY = layer.canvas.height / (layer.height * layer.scale.y);
         
-        const canvasX = this.selectionBounds.x - offsetX;
-        const canvasY = this.selectionBounds.y - offsetY;
+        const sourceX = (intersectX - layer.x) * renderedToCanvasX;
+        const sourceY = (intersectY - layer.y) * renderedToCanvasY;
+        const sourceWidth = intersectWidth * renderedToCanvasX;
+        const sourceHeight = intersectHeight * renderedToCanvasY;
         
-        console.log('Adjusted coordinates for extraction:', {canvasX, canvasY});
+        // Draw the intersection area to the selection canvas
+        // Position it within the selection based on the intersection offset
+        const destX = intersectX - canvasX;
+        const destY = intersectY - canvasY;
         
         ctx.drawImage(
             layer.canvas,
-            canvasX, canvasY,
-            this.selectionBounds.width, this.selectionBounds.height,
-            0, 0,
-            this.selectionBounds.width, this.selectionBounds.height
+            sourceX, sourceY, sourceWidth, sourceHeight,
+            destX, destY, intersectWidth, intersectHeight
         );
         
         this.selectedContent = canvas;
-        this.hasBeenMoved = false; // Track if selection has actually been moved
+        this.hasBeenMoved = false;
         
-        // Don't clear immediately - wait for user to actually move
         // Initialize content position to selection bounds
         this.contentPosition = {
             x: this.selectionBounds.x,
@@ -468,11 +487,8 @@ class ToolsManager {
         // Redraw the canvas
         this.app.renderCanvas();
         
-        // Draw the moving content directly at the content position
+        // Draw the moving content at the content position (canvas coordinates)
         const drawPos = this.contentPosition || this.selectionBounds;
-        
-        console.log('DRAWING CONTENT AT:', drawPos);
-        console.log('Selected content size:', {w: this.selectedContent.width, h: this.selectedContent.height});
         
         const ctx = this.app.ctx;
         ctx.drawImage(
@@ -496,23 +512,52 @@ class ToolsManager {
         const layer = this.app.layers[this.app.currentLayerIndex];
         if (!layer) return;
         
-        // Adjust coordinates from wrapper space to canvas space
-        const canvasRect = this.app.canvas.getBoundingClientRect();
-        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
-        const offsetX = canvasRect.left - wrapperRect.left;
-        const offsetY = canvasRect.top - wrapperRect.top;
+        // Content position is in canvas coordinates
+        const finalCanvasX = this.contentPosition.x;
+        const finalCanvasY = this.contentPosition.y;
+        const contentWidth = this.selectedContent.width;
+        const contentHeight = this.selectedContent.height;
         
-        const finalCanvasX = this.contentPosition.x - offsetX;
-        const finalCanvasY = this.contentPosition.y - offsetY;
+        // Calculate where the content will be placed on the layer
+        const renderedLayerWidth = layer.width * layer.scale.x;
+        const renderedLayerHeight = layer.height * layer.scale.y;
         
-        console.log('Final commit coordinates:', {finalCanvasX, finalCanvasY});
+        // Calculate the intersection of content with layer bounds
+        const intersectX = Math.max(finalCanvasX, layer.x);
+        const intersectY = Math.max(finalCanvasY, layer.y);
+        const intersectRight = Math.min(finalCanvasX + contentWidth, layer.x + renderedLayerWidth);
+        const intersectBottom = Math.min(finalCanvasY + contentHeight, layer.y + renderedLayerHeight);
+        
+        // Check if there's any intersection
+        if (intersectX >= intersectRight || intersectY >= intersectBottom) {
+            // Content is completely outside layer bounds
+            this.clearSelection();
+            return;
+        }
+        
+        const intersectWidth = intersectRight - intersectX;
+        const intersectHeight = intersectBottom - intersectY;
+        
+        // Calculate source area from selected content
+        const sourceX = intersectX - finalCanvasX;
+        const sourceY = intersectY - finalCanvasY;
+        
+        // Calculate destination on layer canvas
+        // Convert from rendered coordinates to layer canvas coordinates
+        const renderedToCanvasX = layer.canvas.width / (layer.width * layer.scale.x);
+        const renderedToCanvasY = layer.canvas.height / (layer.height * layer.scale.y);
+        
+        const destX = (intersectX - layer.x) * renderedToCanvasX;
+        const destY = (intersectY - layer.y) * renderedToCanvasY;
+        const destWidth = intersectWidth * renderedToCanvasX;
+        const destHeight = intersectHeight * renderedToCanvasY;
         
         // Draw the content back to the layer at final position
         const layerCtx = layer.canvas.getContext('2d');
         layerCtx.drawImage(
             this.selectedContent,
-            finalCanvasX, 
-            finalCanvasY
+            sourceX, sourceY, intersectWidth, intersectHeight,
+            destX, destY, destWidth, destHeight
         );
         
         // Save history and update
@@ -527,24 +572,46 @@ class ToolsManager {
         const layer = this.app.layers[this.app.currentLayerIndex];
         if (!layer) return;
         
-        // Clear the selected area from the original layer
-        console.log('CLEARING AREA:', this.originalSelectionBounds);
+        // Original selection bounds are in canvas coordinates
+        const canvasX = this.originalSelectionBounds.x;
+        const canvasY = this.originalSelectionBounds.y;
+        const canvasWidth = this.originalSelectionBounds.width;
+        const canvasHeight = this.originalSelectionBounds.height;
         
-        // Adjust coordinates from wrapper space to canvas space
-        const canvasRect = this.app.canvas.getBoundingClientRect();
-        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
-        const offsetX = canvasRect.left - wrapperRect.left;
-        const offsetY = canvasRect.top - wrapperRect.top;
+        // Calculate where the selection intersects with the layer
+        const renderedLayerWidth = layer.width * layer.scale.x;
+        const renderedLayerHeight = layer.height * layer.scale.y;
         
-        const canvasX = this.originalSelectionBounds.x - offsetX;
-        const canvasY = this.originalSelectionBounds.y - offsetY;
+        // Check if selection intersects with layer
+        if (canvasX >= layer.x + renderedLayerWidth || 
+            canvasY >= layer.y + renderedLayerHeight ||
+            canvasX + canvasWidth <= layer.x ||
+            canvasY + canvasHeight <= layer.y) {
+            return; // No intersection
+        }
         
-        console.log('Adjusted clear coordinates:', {canvasX, canvasY});
+        // Calculate the intersection area in canvas coordinates
+        const intersectX = Math.max(canvasX, layer.x);
+        const intersectY = Math.max(canvasY, layer.y);
+        const intersectRight = Math.min(canvasX + canvasWidth, layer.x + renderedLayerWidth);
+        const intersectBottom = Math.min(canvasY + canvasHeight, layer.y + renderedLayerHeight);
+        const intersectWidth = intersectRight - intersectX;
+        const intersectHeight = intersectBottom - intersectY;
+        
+        // Convert intersection to layer's source canvas coordinates
+        // The layer is rendered at size (layer.width * layer.scale.x), but the canvas might be different size
+        const renderedToCanvasX = layer.canvas.width / (layer.width * layer.scale.x);
+        const renderedToCanvasY = layer.canvas.height / (layer.height * layer.scale.y);
+        
+        const sourceX = (intersectX - layer.x) * renderedToCanvasX;
+        const sourceY = (intersectY - layer.y) * renderedToCanvasY;
+        const sourceWidth = intersectWidth * renderedToCanvasX;
+        const sourceHeight = intersectHeight * renderedToCanvasY;
         
         const layerCtx = layer.canvas.getContext('2d');
         layerCtx.clearRect(
-            canvasX, canvasY,
-            this.originalSelectionBounds.width, this.originalSelectionBounds.height
+            sourceX, sourceY,
+            sourceWidth, sourceHeight
         );
         
         this.app.renderCanvas();
@@ -556,9 +623,15 @@ class ToolsManager {
         // Don't update if selectionBounds haven't been properly initialized
         if (typeof this.selectionBounds.x !== 'number' || isNaN(this.selectionBounds.x)) return;
         
+        // Convert canvas coordinates to wrapper coordinates for visual positioning
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
         // Update the selection rectangle position (relative to canvas wrapper)
-        this.selection.style.left = this.selectionBounds.x + 'px';
-        this.selection.style.top = this.selectionBounds.y + 'px';
+        this.selection.style.left = (this.selectionBounds.x + offsetX) + 'px';
+        this.selection.style.top = (this.selectionBounds.y + offsetY) + 'px';
         this.selection.style.width = this.selectionBounds.width + 'px';
         this.selection.style.height = this.selectionBounds.height + 'px';
     }
@@ -582,18 +655,11 @@ class ToolsManager {
         
         if (moveContent) {
             // Cmd/Ctrl + arrows: Move CONTENT and selection rectangle together (PS 3.0 behavior)
-            console.log('=== KEYBOARD MOVE CONTENT ===');
-            console.log('Before move - contentPosition:', this.contentPosition);
-            console.log('Delta:', {deltaX, deltaY});
-            
             this.contentPosition.x += deltaX;
             this.contentPosition.y += deltaY;
             
-            console.log('After move - contentPosition:', this.contentPosition);
-            
             // Clear original area only on first move
             if (!this.hasBeenMoved) {
-                console.log('First move - clearing original area');
                 this.clearOriginalArea();
                 this.hasBeenMoved = true;
             }
@@ -601,32 +667,22 @@ class ToolsManager {
             // Move the selection rectangle to follow the content
             this.selectionBounds.x = this.contentPosition.x;
             this.selectionBounds.y = this.contentPosition.y;
-            console.log('Updated selectionBounds:', this.selectionBounds);
             
             this.updateSelectionVisual();
             
             // Redraw with moved content
             this.drawMovingContent();
         } else {
-            // Normal arrows: Move SELECTION RECTANGLE (PS 3.0 behavior)
+            // Normal arrows: Move SELECTION RECTANGLE ONLY (not content)
             this.selectionBounds.x += deltaX;
             this.selectionBounds.y += deltaY;
-            
-            // Also move original bounds for restoration
-            if (this.originalSelectionBounds) {
-                this.originalSelectionBounds.x += deltaX;
-                this.originalSelectionBounds.y += deltaY;
-            }
             
             // Update visual selection rectangle
             this.updateSelectionVisual();
             
-            // If content was moved, move it along with the selection
-            if (this.contentPosition) {
-                this.contentPosition.x += deltaX;
-                this.contentPosition.y += deltaY;
-                this.drawMovingContent();
-            }
+            // Don't re-extract content, keep the original selected content
+            // Just redraw to maintain visual consistency
+            this.app.renderCanvas();
         }
     }
     
