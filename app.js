@@ -1364,7 +1364,18 @@ class PhotoshopApp {
         const layer = this.layers[this.currentLayerIndex];
         if (!layer || layer.locked) return;
         
+        console.log('startDrawing - Layer before:', layer.name);
+        console.log('Layer canvas size:', layer.canvas.width, 'x', layer.canvas.height);
+        
         const ctx = layer.canvas.getContext('2d');
+        
+        // Check if layer is empty before drawing
+        const beforeImageData = ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+        let transparentPixels = 0;
+        for (let i = 3; i < beforeImageData.data.length; i += 4) {
+            if (beforeImageData.data[i] === 0) transparentPixels++;
+        }
+        console.log('Before drawing - transparent pixels:', transparentPixels, 'of', beforeImageData.data.length / 4);
         ctx.globalCompositeOperation = this.currentTool === 'eraser' ? 'destination-out' : 'source-over';
         ctx.globalAlpha = this.toolSettings[this.currentTool].opacity / 100;
         ctx.lineCap = 'round';
@@ -2150,9 +2161,20 @@ class PhotoshopApp {
     }
     
     toggleLayerVisibility(index) {
+        console.log('toggleLayerVisibility called for layer:', index, this.layers[index].name);
+        console.log('Current selection state:', {
+            hasToolsManager: !!this.toolsManager,
+            hasSelection: !!(this.toolsManager && this.toolsManager.selectedContent),
+            currentLayer: this.currentLayerIndex
+        });
+        
         this.layers[index].visible = !this.layers[index].visible;
         this.updateLayersList();
         this.renderCanvas();
+        
+        console.log('After toggle - selection state:', {
+            hasSelection: !!(this.toolsManager && this.toolsManager.selectedContent)
+        });
     }
     
     selectLayer(index) {
