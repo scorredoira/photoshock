@@ -212,14 +212,6 @@ class ToolsManager {
             selectStartY = (e.clientY - canvasRect.top) / zoom;
             selecting = true;
             
-            console.log('SELECT START - Mouse position:', {
-                clientX: e.clientX,
-                clientY: e.clientY,
-                canvasRect: {left: canvasRect.left, top: canvasRect.top},
-                zoom: zoom,
-                selectStartX,
-                selectStartY
-            });
 
             if (this.selection) {
                 this.selection.remove();
@@ -229,6 +221,7 @@ class ToolsManager {
             this.selection.style.position = 'absolute';
             this.selection.style.border = '1px dashed #000';
             this.selection.style.pointerEvents = 'none';
+            this.selection.className = 'selection-box';
 
             const style = document.createElement('style');
             style.textContent = `
@@ -280,19 +273,6 @@ class ToolsManager {
             const visualWidth = width * zoom;
             const visualHeight = height * zoom;
             
-            console.log('SELECT MOVE - Visual positioning:', {
-                selectionBounds: {x, y, width, height},
-                zoom: zoom,
-                wrapperRect: {left: wrapperRect.left, top: wrapperRect.top},
-                canvasRect: {left: canvasRect.left, top: canvasRect.top},
-                offset: {offsetX, offsetY},
-                visualPosition: {
-                    left: visualX,
-                    top: visualY,
-                    width: visualWidth,
-                    height: visualHeight
-                }
-            });
             
             this.selection.style.left = visualX + 'px';
             this.selection.style.top = visualY + 'px';
@@ -321,6 +301,9 @@ class ToolsManager {
             width: bounds.width,
             height: bounds.height
         };
+        
+        // Add resize handles to the selection
+        this.addSelectionHandles();
         
         // Extract selected content from current layer
         this.extractSelectedContent();
@@ -436,17 +419,298 @@ class ToolsManager {
         document.addEventListener('keydown', keydownHandler);
     }
     
+    addSelectionHandles() {
+        if (!this.selection) return;
+        
+        // Remove existing handles
+        this.selection.querySelectorAll('.selection-handle').forEach(h => h.remove());
+        
+        // Create 8 handles: 4 corners + 4 sides
+        const handles = ['tl', 'tr', 'bl', 'br', 't', 'r', 'b', 'l'];
+        
+        handles.forEach(position => {
+            const handle = document.createElement('div');
+            handle.className = `selection-handle selection-handle-${position}`;
+            handle.style.position = 'absolute';
+            handle.style.width = '6px';
+            handle.style.height = '6px';
+            handle.style.background = '#fff';
+            handle.style.border = '1px solid #000';
+            handle.style.pointerEvents = 'auto';
+            handle.style.cursor = this.getHandleCursor(position);
+            
+            // Position the handle
+            this.positionHandle(handle, position);
+            
+            // Add event listeners
+            this.setupHandleEvents(handle, position);
+            
+            this.selection.appendChild(handle);
+        });
+    }
+    
+    getHandleCursor(position) {
+        const cursors = {
+            'tl': 'nw-resize',
+            'tr': 'ne-resize', 
+            'bl': 'sw-resize',
+            'br': 'se-resize',
+            't': 'n-resize',
+            'r': 'e-resize',
+            'b': 's-resize',
+            'l': 'w-resize'
+        };
+        return cursors[position] || 'default';
+    }
+    
+    positionHandle(handle, position) {
+        const positions = {
+            'tl': { top: '-3px', left: '-3px' },
+            'tr': { top: '-3px', right: '-3px' },
+            'bl': { bottom: '-3px', left: '-3px' },
+            'br': { bottom: '-3px', right: '-3px' },
+            't': { top: '-3px', left: '50%', transform: 'translateX(-50%)' },
+            'r': { right: '-3px', top: '50%', transform: 'translateY(-50%)' },
+            'b': { bottom: '-3px', left: '50%', transform: 'translateX(-50%)' },
+            'l': { left: '-3px', top: '50%', transform: 'translateY(-50%)' }
+        };
+        
+        const pos = positions[position];
+        Object.keys(pos).forEach(key => {
+            handle.style[key] = pos[key];
+        });
+    }
+    
+    setupHandleEvents(handle, position) {
+        let resizing = false;
+        let startBounds = null;
+        let startMouse = null;
+        let isContentResize = false;
+        let originalContent = null;
+        
+        handle.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            
+            resizing = true;
+            isContentResize = e.ctrlKey || e.metaKey; // Cmd/Ctrl for content resize
+            startBounds = { ...this.selectionBounds };
+            
+            // Store original content for scaling
+            if (isContentResize && this.selectedContent) {
+                originalContent = this.cloneCanvas(this.selectedContent);
+            }
+            
+            const rect = this.app.canvas.getBoundingClientRect();
+            const zoom = this.app.zoom || 1;
+            startMouse = {
+                x: (e.clientX - rect.left) / zoom,
+                y: (e.clientY - rect.top) / zoom
+            };
+            
+            document.addEventListener('mousemove', handleMove);
+            document.addEventListener('mouseup', handleUp);
+        });
+        
+        const handleMove = (e) => {
+            if (!resizing) return;
+            
+            const rect = this.app.canvas.getBoundingClientRect();
+            const zoom = this.app.zoom || 1;
+            const currentMouse = {
+                x: (e.clientX - rect.left) / zoom,
+                y: (e.clientY - rect.top) / zoom
+            };
+            
+            const deltaX = currentMouse.x - startMouse.x;
+            const deltaY = currentMouse.y - startMouse.y;
+            
+            if (isContentResize) {
+                this.resizeSelectionWithContent(position, startBounds, deltaX, deltaY, originalContent);
+            } else {
+                this.resizeSelection(position, startBounds, deltaX, deltaY);
+            }
+        };
+        
+        const handleUp = () => {
+            resizing = false;
+            document.removeEventListener('mousemove', handleMove);
+            document.removeEventListener('mouseup', handleUp);
+            
+            // Re-extract content after resize (only if not content resize)
+            if (!isContentResize) {
+                this.extractSelectedContent();
+            }
+        };
+    }
+    
+    resizeSelection(position, startBounds, deltaX, deltaY) {
+        const newBounds = { ...startBounds };
+        
+        switch (position) {
+            case 'tl':
+                newBounds.x = startBounds.x + deltaX;
+                newBounds.y = startBounds.y + deltaY;
+                newBounds.width = startBounds.width - deltaX;
+                newBounds.height = startBounds.height - deltaY;
+                break;
+            case 'tr':
+                newBounds.y = startBounds.y + deltaY;
+                newBounds.width = startBounds.width + deltaX;
+                newBounds.height = startBounds.height - deltaY;
+                break;
+            case 'bl':
+                newBounds.x = startBounds.x + deltaX;
+                newBounds.width = startBounds.width - deltaX;
+                newBounds.height = startBounds.height + deltaY;
+                break;
+            case 'br':
+                newBounds.width = startBounds.width + deltaX;
+                newBounds.height = startBounds.height + deltaY;
+                break;
+            case 't':
+                newBounds.y = startBounds.y + deltaY;
+                newBounds.height = startBounds.height - deltaY;
+                break;
+            case 'r':
+                newBounds.width = startBounds.width + deltaX;
+                break;
+            case 'b':
+                newBounds.height = startBounds.height + deltaY;
+                break;
+            case 'l':
+                newBounds.x = startBounds.x + deltaX;
+                newBounds.width = startBounds.width - deltaX;
+                break;
+        }
+        
+        // Enforce minimum size
+        if (newBounds.width < 10) {
+            if (position.includes('l')) {
+                newBounds.x = startBounds.x + startBounds.width - 10;
+            }
+            newBounds.width = 10;
+        }
+        if (newBounds.height < 10) {
+            if (position.includes('t')) {
+                newBounds.y = startBounds.y + startBounds.height - 10;
+            }
+            newBounds.height = 10;
+        }
+        
+        this.selectionBounds = newBounds;
+        this.updateSelectionVisual();
+        
+        // Update content position if it was moved
+        if (this.contentPosition) {
+            this.contentPosition.x = newBounds.x;
+            this.contentPosition.y = newBounds.y;
+            this.drawMovingContent();
+        }
+    }
+    
+    resizeSelectionWithContent(position, startBounds, deltaX, deltaY, originalContent) {
+        const newBounds = { ...startBounds };
+        
+        // Calculate new bounds (same logic as resizeSelection)
+        switch (position) {
+            case 'tl':
+                newBounds.x = startBounds.x + deltaX;
+                newBounds.y = startBounds.y + deltaY;
+                newBounds.width = startBounds.width - deltaX;
+                newBounds.height = startBounds.height - deltaY;
+                break;
+            case 'tr':
+                newBounds.y = startBounds.y + deltaY;
+                newBounds.width = startBounds.width + deltaX;
+                newBounds.height = startBounds.height - deltaY;
+                break;
+            case 'bl':
+                newBounds.x = startBounds.x + deltaX;
+                newBounds.width = startBounds.width - deltaX;
+                newBounds.height = startBounds.height + deltaY;
+                break;
+            case 'br':
+                newBounds.width = startBounds.width + deltaX;
+                newBounds.height = startBounds.height + deltaY;
+                break;
+            case 't':
+                newBounds.y = startBounds.y + deltaY;
+                newBounds.height = startBounds.height - deltaY;
+                break;
+            case 'r':
+                newBounds.width = startBounds.width + deltaX;
+                break;
+            case 'b':
+                newBounds.height = startBounds.height + deltaY;
+                break;
+            case 'l':
+                newBounds.x = startBounds.x + deltaX;
+                newBounds.width = startBounds.width - deltaX;
+                break;
+        }
+        
+        // Enforce minimum size
+        if (newBounds.width < 10) {
+            if (position.includes('l')) {
+                newBounds.x = startBounds.x + startBounds.width - 10;
+            }
+            newBounds.width = 10;
+        }
+        if (newBounds.height < 10) {
+            if (position.includes('t')) {
+                newBounds.y = startBounds.y + startBounds.height - 10;
+            }
+            newBounds.height = 10;
+        }
+        
+        // Update selection bounds
+        this.selectionBounds = newBounds;
+        this.updateSelectionVisual();
+        
+        // Scale the original content to fit new bounds
+        if (originalContent) {
+            this.scaleContentToNewBounds(originalContent, startBounds, newBounds);
+        }
+        
+        // Update content position
+        if (this.contentPosition) {
+            this.contentPosition.x = newBounds.x;
+            this.contentPosition.y = newBounds.y;
+            this.drawMovingContent();
+        }
+    }
+    
+    scaleContentToNewBounds(originalContent, oldBounds, newBounds) {
+        // Create a new canvas with the new size
+        const scaledCanvas = document.createElement('canvas');
+        scaledCanvas.width = newBounds.width;
+        scaledCanvas.height = newBounds.height;
+        const ctx = scaledCanvas.getContext('2d');
+        
+        // Scale the original content to fit the new bounds
+        ctx.drawImage(
+            originalContent,
+            0, 0, oldBounds.width, oldBounds.height,
+            0, 0, newBounds.width, newBounds.height
+        );
+        
+        this.selectedContent = scaledCanvas;
+    }
+    
+    cloneCanvas(originalCanvas) {
+        const clonedCanvas = document.createElement('canvas');
+        clonedCanvas.width = originalCanvas.width;
+        clonedCanvas.height = originalCanvas.height;
+        const ctx = clonedCanvas.getContext('2d');
+        ctx.drawImage(originalCanvas, 0, 0);
+        return clonedCanvas;
+    }
+    
     extractSelectedContent() {
         const layer = this.app.layers[this.app.currentLayerIndex];
         if (!layer) return;
         
-        console.log('EXTRACT - Layer info:', {
-            position: {x: layer.x, y: layer.y},
-            size: {width: layer.width, height: layer.height},
-            canvas: {width: layer.canvas.width, height: layer.canvas.height},
-            scale: layer.scale
-        });
-        console.log('EXTRACT - Selection bounds:', this.selectionBounds);
         
         // Store original position for restoration
         this.originalSelectionBounds = {
@@ -503,11 +767,6 @@ class ToolsManager {
         const sourceWidth = intersectWidth / layer.scale.x;
         const sourceHeight = intersectHeight / layer.scale.y;
         
-        console.log('EXTRACT - Calculated source coords:', {
-            source: {x: sourceX, y: sourceY, width: sourceWidth, height: sourceHeight},
-            intersection: {x: intersectX, y: intersectY, width: intersectWidth, height: intersectHeight},
-            dest: {x: intersectX - canvasX, y: intersectY - canvasY}
-        });
         
         // Draw the intersection area to the selection canvas
         // Position it within the selection based on the intersection offset
@@ -539,7 +798,6 @@ class ToolsManager {
         // Draw the moving content at the content position (canvas coordinates)
         const drawPos = this.contentPosition || this.selectionBounds;
         
-        console.log('DRAW - Drawing content at:', drawPos);
         
         const ctx = this.app.ctx;
         ctx.drawImage(
@@ -682,6 +940,19 @@ class ToolsManager {
         this.selection.style.top = (this.selectionBounds.y * zoom + offsetY) + 'px';
         this.selection.style.width = (this.selectionBounds.width * zoom) + 'px';
         this.selection.style.height = (this.selectionBounds.height * zoom) + 'px';
+        
+        // Update handles if they exist
+        this.updateHandlesPosition();
+    }
+    
+    updateHandlesPosition() {
+        if (!this.selection) return;
+        
+        const handles = this.selection.querySelectorAll('.selection-handle');
+        handles.forEach(handle => {
+            const position = handle.className.split('-').pop();
+            this.positionHandle(handle, position);
+        });
     }
     
     clearSelection() {
