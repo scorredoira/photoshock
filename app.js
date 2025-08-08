@@ -66,6 +66,7 @@ class PhotoshopApp {
         this.setupNavigator();
         this.setupClipboard();
         this.setupDragAndDrop();
+        this.setupHelpPopup();
         this.updateLayersList();
         this.updateToolProperties();
         this.initializeColors();
@@ -307,6 +308,12 @@ class PhotoshopApp {
                         }
                         break;
                 }
+            }
+            
+            // F1 for Help
+            if (e.key === 'F1') {
+                e.preventDefault();
+                document.getElementById('helpPopup').classList.remove('hidden');
             }
             
             // Handle arrow keys for moving selection (PS 3.0 style)
@@ -630,6 +637,37 @@ class PhotoshopApp {
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     
+    setupHelpPopup() {
+        const helpMenu = document.getElementById('helpMenu');
+        const helpPopup = document.getElementById('helpPopup');
+        const closeHelp = document.getElementById('closeHelp');
+        
+        // Open help popup when clicking Help menu
+        helpMenu.addEventListener('click', () => {
+            helpPopup.classList.remove('hidden');
+        });
+        
+        // Close help popup when clicking close button
+        closeHelp.addEventListener('click', () => {
+            helpPopup.classList.add('hidden');
+        });
+        
+        // Close help popup when clicking outside content area
+        helpPopup.addEventListener('click', (e) => {
+            if (e.target === helpPopup) {
+                helpPopup.classList.add('hidden');
+            }
+        });
+        
+        // Close help popup with Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !helpPopup.classList.contains('hidden')) {
+                helpPopup.classList.add('hidden');
+                e.preventDefault();
+            }
+        });
+    }
+    
     loadImageFile(file) {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -832,8 +870,9 @@ class PhotoshopApp {
     
     handleMouseDown(e) {
         const rect = this.canvas.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
+        const zoom = this.zoom || 1;
+        const x = (e.clientX - rect.left) / zoom;
+        const y = (e.clientY - rect.top) / zoom;
         
         // Auto-commit any active selection when clicking with non-select tools
         if (this.toolsManager && this.toolsManager.selectedContent && this.toolsManager.hasBeenMoved && this.currentTool !== 'select') {
@@ -866,8 +905,9 @@ class PhotoshopApp {
     
     handleMouseMove(e) {
         const rect = this.canvas.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
+        const zoom = this.zoom || 1;
+        const x = (e.clientX - rect.left) / zoom;
+        const y = (e.clientY - rect.top) / zoom;
         
         document.getElementById('cursorX').textContent = Math.round(x);
         document.getElementById('cursorY').textContent = Math.round(y);

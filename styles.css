@@ -94,6 +94,9 @@ body {
 
 .tool-icon {
     pointer-events: none;
+    color: #000;
+    width: 16px;
+    height: 16px;
 }
 
 .color-picker-container {
@@ -682,4 +685,163 @@ body {
 
 .text-cursor {
     animation: blink 1s infinite;
+}
+
+/* Help Popup */
+.help-popup {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    backdrop-filter: blur(2px);
+}
+
+.help-popup.hidden {
+    display: none;
+}
+
+.help-content {
+    background: linear-gradient(to bottom, #d0d0d0, #b8b8b8);
+    border: 2px outset #c0c0c0;
+    border-radius: 0;
+    width: 90%;
+    max-width: 800px;
+    max-height: 90vh;
+    overflow: hidden;
+    box-shadow: 4px 4px 10px rgba(0,0,0,0.3);
+    font-family: 'MS Sans Serif', sans-serif;
+}
+
+.help-header {
+    background: linear-gradient(to bottom, #0080c0, #0060a0);
+    color: white;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #808080;
+}
+
+.help-header h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: bold;
+    text-shadow: 1px 1px 1px rgba(0,0,0,0.3);
+}
+
+.close-button {
+    background: linear-gradient(to bottom, #d0d0d0, #b0b0b0);
+    border: 1px outset #c0c0c0;
+    width: 20px;
+    height: 18px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #000;
+}
+
+.close-button:hover {
+    background: linear-gradient(to bottom, #e0e0e0, #c0c0c0);
+}
+
+.close-button:active {
+    border: 1px inset #c0c0c0;
+    background: linear-gradient(to bottom, #a0a0a0, #c0c0c0);
+}
+
+.help-body {
+    padding: 16px;
+    max-height: 70vh;
+    overflow-y: auto;
+    background: #f0f0f0;
+}
+
+.help-section {
+    margin-bottom: 20px;
+    border: 1px inset #d0d0d0;
+    background: white;
+    padding: 12px;
+}
+
+.help-section h3 {
+    margin: 0 0 12px 0;
+    font-size: 12px;
+    font-weight: bold;
+    color: #000080;
+    border-bottom: 1px solid #c0c0c0;
+    padding-bottom: 4px;
+}
+
+.shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.shortcut-item {
+    font-size: 11px;
+    color: #000;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.shortcut-item kbd {
+    background: linear-gradient(to bottom, #f8f8f8, #e8e8e8);
+    border: 1px outset #d0d0d0;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    color: #000;
+    border-radius: 2px;
+    box-shadow: 1px 1px 1px rgba(0,0,0,0.2);
+    min-width: 24px;
+    text-align: center;
+}
+
+.help-section ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 11px;
+    color: #000;
+}
+
+.help-section li {
+    margin-bottom: 6px;
+    line-height: 1.4;
+}
+
+.help-section strong {
+    font-weight: bold;
+    color: #000080;
+}
+
+/* Custom scrollbar for help content */
+.help-body::-webkit-scrollbar {
+    width: 16px;
+}
+
+.help-body::-webkit-scrollbar-track {
+    background: #c0c0c0;
+    border: 1px inset #d0d0d0;
+}
+
+.help-body::-webkit-scrollbar-thumb {
+    background: linear-gradient(to bottom, #e0e0e0, #c0c0c0);
+    border: 1px outset #d0d0d0;
+}
+
+.help-body::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(to bottom, #f0f0f0, #d0d0d0);
 }
