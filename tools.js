@@ -477,6 +477,55 @@ class ToolsManager {
         // Similar to selection resize but for crop bounds
         this.app.showStatus('Drag to resize crop area');
     }
+    
+    updateCropVisuals() {
+        if (!this.cropBounds || !this.cropArea || !this.cropHandles) return;
+        
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const wrapperRect = canvasWrapper.getBoundingClientRect();
+        const zoom = this.app.zoom || 1;
+        
+        // Calculate visual position
+        const canvasOffsetX = (wrapperRect.width - this.app.canvas.width * zoom) / 2;
+        const canvasOffsetY = (wrapperRect.height - this.app.canvas.height * zoom) / 2;
+        
+        const visualX = this.cropBounds.x * zoom + canvasOffsetX;
+        const visualY = this.cropBounds.y * zoom + canvasOffsetY;
+        const visualWidth = this.cropBounds.width * zoom;
+        const visualHeight = this.cropBounds.height * zoom;
+        
+        // Update crop area
+        this.cropArea.style.left = visualX + 'px';
+        this.cropArea.style.top = visualY + 'px';
+        this.cropArea.style.width = visualWidth + 'px';
+        this.cropArea.style.height = visualHeight + 'px';
+        
+        // Update handles container
+        this.cropHandles.style.left = visualX + 'px';
+        this.cropHandles.style.top = visualY + 'px';
+        this.cropHandles.style.width = visualWidth + 'px';
+        this.cropHandles.style.height = visualHeight + 'px';
+        
+        // Update individual handles positions
+        const handlePositions = [
+            { name: 'tl', x: -3, y: -3 },
+            { name: 'tr', x: visualWidth - 3, y: -3 },
+            { name: 'bl', x: -3, y: visualHeight - 3 },
+            { name: 'br', x: visualWidth - 3, y: visualHeight - 3 },
+            { name: 't', x: visualWidth / 2 - 3, y: -3 },
+            { name: 'r', x: visualWidth - 3, y: visualHeight / 2 - 3 },
+            { name: 'b', x: visualWidth / 2 - 3, y: visualHeight - 3 },
+            { name: 'l', x: -3, y: visualHeight / 2 - 3 }
+        ];
+        
+        handlePositions.forEach(pos => {
+            const handle = this.cropHandles.querySelector(`[data-handle="${pos.name}"]`);
+            if (handle) {
+                handle.style.left = pos.x + 'px';
+                handle.style.top = pos.y + 'px';
+            }
+        });
+    }
 
     setupSelectionTool() {
         const canvas = this.app.canvas;
