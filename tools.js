@@ -12,7 +12,15 @@ class ToolsManager {
         this.cropStartBounds = null;
         this.cropResizeStartX = 0;
         this.cropResizeStartY = 0;
-        this.selection = null;
+        this.selection = {
+            active: false,
+            startX: 0,
+            startY: 0,
+            endX: 0,
+            endY: 0,
+            borderRadius: { tl: 0, tr: 0, bl: 0, br: 0 }
+        };
+        this.selectionElement = null;
         this.selectionBounds = null;
         this.originalSelectionBounds = null;
         this.selectedContent = null;
@@ -60,8 +68,9 @@ class ToolsManager {
                     // Start moving selection content
                     this.isContentMove = true;
                     this.movingSelection = true;
-                    this.selectionMoveStartX = x;
-                    this.selectionMoveStartY = y;
+                    // REMOVED: Don't overwrite mouse start position
+                    // this.selectionMoveStartX = x;
+                    // this.selectionMoveStartY = y;
                     canvas.style.cursor = 'grabbing';
                     return;
                 }
@@ -201,7 +210,7 @@ class ToolsManager {
             
             // Clear any existing selection when starting crop
             if (this.selection) {
-                this.selection.remove();
+                this.selectionElement.remove();
                 this.clearSelectionState();
             }
 
@@ -677,19 +686,36 @@ class ToolsManager {
             selectStartX = (e.clientX - canvasRect.left) / zoom;
             selectStartY = (e.clientY - canvasRect.top) / zoom;
             
-            // Check if we should move existing selection content with Cmd/Ctrl
-            if ((e.ctrlKey || e.metaKey) && this.selectionBounds && this.selectedContent) {
-                // Check if click is inside selection bounds
-                if (selectStartX >= this.selectionBounds.x && 
+            // Check if click is inside existing selection
+            if (this.selectionBounds) {
+                const insideSelection = selectStartX >= this.selectionBounds.x && 
                     selectStartX <= this.selectionBounds.x + this.selectionBounds.width &&
                     selectStartY >= this.selectionBounds.y && 
-                    selectStartY <= this.selectionBounds.y + this.selectionBounds.height) {
+                    selectStartY <= this.selectionBounds.y + this.selectionBounds.height;
+                
+                if (insideSelection) {
+                    console.log('🔍 CLICK INSIDE SELECTION - Starting move');
                     
-                    // Start moving selection content instead of creating new selection
-                    this.isContentMove = true;
+                    console.log('🔍 Current selectionBounds:', this.selectionBounds);
+                    console.log('🔍 Current originalSelectionBounds:', this.originalSelectionBounds);
+                    
+                    // IMPORTANT: originalSelectionBounds should NEVER change after first creation
+                    console.log('📌 Using FIXED original bounds (never changes after creation):', this.originalSelectionBounds);
+                    
+                    // Start moving selection
                     this.movingSelection = true;
                     this.selectionMoveStartX = selectStartX;
                     this.selectionMoveStartY = selectStartY;
+                    
+                    console.log(`🎯 Starting drag from: (${selectStartX}, ${selectStartY}) inside selection at (${this.selectionBounds.x}, ${this.selectionBounds.y})`);
+                    
+                    // If Cmd/Ctrl is pressed, extract and move content
+                    if (e.ctrlKey || e.metaKey) {
+                        this.isContentMove = true;
+                        this.extractSelectionContent();
+                    } else {
+                        this.isContentMove = false; // Move only selection rectangle
+                    }
                     return;
                 }
             }
@@ -697,48 +723,52 @@ class ToolsManager {
             selecting = true;
 
             // Clear previous selection (don't auto-commit on new selection)
-            if (this.selection) {
-                this.selection.remove();
+            if (this.selectionElement) {
+                this.selectionElement.remove();
                 this.clearSelectionState();
             }
 
-            this.selection = document.createElement('div');
-            this.selection.style.position = 'absolute';
-            this.selection.style.border = '1px dashed #000';
-            this.selection.style.pointerEvents = 'none';
-            this.selection.className = 'selection-box';
-
-            const style = document.createElement('style');
-            style.textContent = `
-                @keyframes marching-ants {
-                    0% { background-position: 0 0, 0 0, 0 0, 0 0; }
-                    100% { background-position: 8px 0, -8px 0, 0 8px, 0 -8px; }
-                }
-            `;
-            document.head.appendChild(style);
-
-            this.selection.style.backgroundImage = `
-                linear-gradient(90deg, #000 50%, transparent 50%),
-                linear-gradient(90deg, #000 50%, transparent 50%),
-                linear-gradient(0deg, #000 50%, transparent 50%),
-                linear-gradient(0deg, #000 50%, transparent 50%)
-            `;
-            this.selection.style.backgroundSize = '8px 1px, 8px 1px, 1px 8px, 1px 8px';
-            this.selection.style.backgroundPosition = '0 0, 0 100%, 0 0, 100% 0';
-            this.selection.style.backgroundRepeat = 'repeat-x, repeat-x, repeat-y, repeat-y';
-            this.selection.style.animation = 'marching-ants 0.5s linear infinite';
-
-            document.getElementById('canvasWrapper').appendChild(this.selection);
+            this.createSelectionElement();
         });
 
         canvas.addEventListener('mousemove', (e) => {
-            if (!selecting || this.app.currentTool !== 'select') return;
+            if (this.app.currentTool !== 'select') return;
 
             // Get coordinates relative to canvas, accounting for zoom
             const canvasRect = canvas.getBoundingClientRect();
             const zoom = this.app.zoom || 1;
             const currentX = (e.clientX - canvasRect.left) / zoom;
             const currentY = (e.clientY - canvasRect.top) / zoom;
+
+            // Handle moving existing selection
+            if (this.movingSelection && this.originalSelectionBounds) {
+                const deltaX = currentX - this.selectionMoveStartX;
+                const deltaY = currentY - this.selectionMoveStartY;
+                
+                if (this.isContentMove) {
+                    // When moving content, move both the content AND the selection bounds
+                    console.log(`🔍 MOVING CONTENT: mouseStart(${this.selectionMoveStartX}, ${this.selectionMoveStartY}) | current(${currentX}, ${currentY}) | delta(${deltaX}, ${deltaY})`);
+                    
+                    // Update selection bounds to follow the cursor
+                    this.selectionBounds.x = this.originalSelectionBounds.x + deltaX;
+                    this.selectionBounds.y = this.originalSelectionBounds.y + deltaY;
+                    console.log(`🔍 Updated selectionBounds to: (${this.selectionBounds.x}, ${this.selectionBounds.y})`);
+                    this.updateSelectionVisualPosition();
+                    
+                    // Update content position to match selection bounds
+                    this.updateMovingContent();
+                } else {
+                    // When moving selection only, update selection bounds and visual
+                    console.log('🔍 MOVING SELECTION VISUAL ONLY');
+                    this.selectionBounds.x = this.originalSelectionBounds.x + deltaX;
+                    this.selectionBounds.y = this.originalSelectionBounds.y + deltaY;
+                    this.updateSelectionVisualPosition();
+                }
+                return;
+            }
+
+            // Handle creating new selection
+            if (!selecting) return;
 
             const x = Math.min(selectStartX, currentX);
             const y = Math.min(selectStartY, currentY);
@@ -759,25 +789,92 @@ class ToolsManager {
             const visualHeight = height * zoom;
             
             
-            this.selection.style.left = visualX + 'px';
-            this.selection.style.top = visualY + 'px';
-            this.selection.style.width = visualWidth + 'px';
-            this.selection.style.height = visualHeight + 'px';
+            this.selectionElement.style.left = visualX + 'px';
+            this.selectionElement.style.top = visualY + 'px';
+            this.selectionElement.style.width = visualWidth + 'px';
+            this.selectionElement.style.height = visualHeight + 'px';
             
             // Store the final bounds directly
             finalSelectionBounds = {x, y, width, height};
         });
 
         canvas.addEventListener('mouseup', () => {
-            if (selecting && this.app.currentTool === 'select') {
+            if (this.app.currentTool !== 'select') return;
+            
+            if (selecting) {
                 selecting = false;
                 this.setupSelectionMove(finalSelectionBounds);
+            }
+            
+            if (this.movingSelection) {
+                // If we were moving content, finalize the move
+                if (this.isContentMove && this.selectedContent) {
+                    this.finalizeContentMove();
+                    // Now update selection bounds to match final content position
+                    if (this.contentPosition) {
+                        this.selectionBounds.x = this.contentPosition.x;
+                        this.selectionBounds.y = this.contentPosition.y;
+                        this.updateSelectionVisualPosition();
+                    }
+                }
+                
+                this.movingSelection = false;
+                this.isContentMove = false;
+                this.originalSelectionBounds = null;
+                
+                // Update the selection data object
+                if (this.selectionBounds) {
+                    this.selection.startX = this.selectionBounds.x;
+                    this.selection.startY = this.selectionBounds.y;
+                    this.selection.endX = this.selectionBounds.x + this.selectionBounds.width;
+                    this.selection.endY = this.selectionBounds.y + this.selectionBounds.height;
+                }
+            }
+        });
+        
+        // Add cursor feedback
+        canvas.addEventListener('mousemove', (e) => {
+            if (this.app.currentTool !== 'select' || selecting || this.movingSelection) return;
+            
+            const canvasRect = canvas.getBoundingClientRect();
+            const zoom = this.app.zoom || 1;
+            const x = (e.clientX - canvasRect.left) / zoom;
+            const y = (e.clientY - canvasRect.top) / zoom;
+            
+            // Check if cursor is over existing selection
+            if (this.selectionBounds) {
+                const insideSelection = x >= this.selectionBounds.x && 
+                    x <= this.selectionBounds.x + this.selectionBounds.width &&
+                    y >= this.selectionBounds.y && 
+                    y <= this.selectionBounds.y + this.selectionBounds.height;
+                
+                if (insideSelection) {
+                    canvas.style.cursor = e.ctrlKey || e.metaKey ? 'move' : 'grab';
+                } else {
+                    canvas.style.cursor = 'crosshair';
+                }
+            } else {
+                canvas.style.cursor = 'crosshair';
+            }
+        });
+        
+        // Reset cursor when leaving canvas
+        canvas.addEventListener('mouseleave', () => {
+            if (this.app.currentTool === 'select') {
+                canvas.style.cursor = 'default';
             }
         });
     }
 
     setupSelectionMove(bounds) {
-        if (!this.selection || !bounds) return;
+        if (!this.selectionElement || !bounds) return;
+        
+        // Mark selection as active
+        this.selection.active = true;
+        this.selection.startX = bounds.x;
+        this.selection.startY = bounds.y;
+        this.selection.endX = bounds.x + bounds.width;
+        this.selection.endY = bounds.y + bounds.height;
         
         // Use the bounds passed directly from mouse event
         this.selectionBounds = {
@@ -786,6 +883,15 @@ class ToolsManager {
             width: bounds.width,
             height: bounds.height
         };
+        
+        // CRITICAL: Save original bounds ONLY when creating the selection for first time
+        this.originalSelectionBounds = {
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height
+        };
+        console.log('✅ FIRST TIME: Saved original bounds during selection creation:', this.originalSelectionBounds);
         
         // Add resize handles to the selection
         this.addSelectionHandles();
@@ -813,12 +919,14 @@ class ToolsManager {
                 
                 if (this.isContentMove) {
                     // Cmd/Ctrl + drag: Move CONTENT
-                    this.selectionMoveStartX = x - this.contentPosition.x;
-                    this.selectionMoveStartY = y - this.contentPosition.y;
+                    // REMOVED: Don't overwrite mouse start position
+                    // this.selectionMoveStartX = x - this.contentPosition.x;
+                    // this.selectionMoveStartY = y - this.contentPosition.y;
                 } else {
-                    // Normal drag: Move SELECTION RECTANGLE
-                    this.selectionMoveStartX = x - this.selectionBounds.x;
-                    this.selectionMoveStartY = y - this.selectionBounds.y;
+                    // Normal drag: Move SELECTION RECTANGLE  
+                    // REMOVED: Don't overwrite mouse start position
+                    // this.selectionMoveStartX = x - this.selectionBounds.x;
+                    // this.selectionMoveStartY = y - this.selectionBounds.y;
                 }
                 
                 canvas.style.cursor = 'move';
@@ -906,10 +1014,24 @@ class ToolsManager {
     }
     
     addSelectionHandles() {
-        if (!this.selection) return;
+        if (!this.selectionElement) return;
+        
+        console.log('🔧 ADDING SELECTION HANDLES');
+        console.log('🔍 selectionElement exists:', !!this.selectionElement);
+        console.log('🔍 selectionElement className:', this.selectionElement.className);
         
         // Remove existing handles
-        this.selection.querySelectorAll('.selection-handle').forEach(h => h.remove());
+        const existingHandles = this.selectionElement.querySelectorAll('.selection-handle');
+        console.log(`🗑️ Removing ${existingHandles.length} existing handles`);
+        existingHandles.forEach(h => h.remove());
+        
+        // Also check for any orphaned handles in the DOM
+        const allHandles = document.querySelectorAll('.selection-handle');
+        console.log(`🕵️ Found ${allHandles.length} total handles in DOM`);
+        if (allHandles.length > 0) {
+            allHandles.forEach(h => h.remove());
+            console.log('🧹 Cleaned up orphaned handles');
+        }
         
         // Create 8 handles: 4 corners + 4 sides
         const handles = ['tl', 'tr', 'bl', 'br', 't', 'r', 'b', 'l'];
@@ -931,7 +1053,7 @@ class ToolsManager {
             // Add event listeners
             this.setupHandleEvents(handle, position);
             
-            this.selection.appendChild(handle);
+            this.selectionElement.appendChild(handle);
         });
     }
     
@@ -1422,19 +1544,19 @@ class ToolsManager {
         const zoom = this.app.zoom || 1;
         
         // Update the selection rectangle position (relative to canvas wrapper) considering zoom
-        this.selection.style.left = (this.selectionBounds.x * zoom + offsetX) + 'px';
-        this.selection.style.top = (this.selectionBounds.y * zoom + offsetY) + 'px';
-        this.selection.style.width = (this.selectionBounds.width * zoom) + 'px';
-        this.selection.style.height = (this.selectionBounds.height * zoom) + 'px';
+        this.selectionElement.style.left = (this.selectionBounds.x * zoom + offsetX) + 'px';
+        this.selectionElement.style.top = (this.selectionBounds.y * zoom + offsetY) + 'px';
+        this.selectionElement.style.width = (this.selectionBounds.width * zoom) + 'px';
+        this.selectionElement.style.height = (this.selectionBounds.height * zoom) + 'px';
         
         // Update handles if they exist
         this.updateHandlesPosition();
     }
     
     updateHandlesPosition() {
-        if (!this.selection) return;
+        if (!this.selectionElement) return;
         
-        const handles = this.selection.querySelectorAll('.selection-handle');
+        const handles = this.selectionElement.querySelectorAll('.selection-handle');
         handles.forEach(handle => {
             const position = handle.className.split('-').pop();
             this.positionHandle(handle, position);
@@ -1442,21 +1564,247 @@ class ToolsManager {
     }
     
     clearSelection() {
-        if (this.selection) {
-            this.selection.remove();
-            this.selection = null;
+        if (this.selectionElement) {
+            this.selectionElement.remove();
+            this.selectionElement = null;
+            this.selection.active = false;
         }
         this.clearSelectionState();
     }
     
     clearSelectionState() {
+        this.selection.active = false;
+        this.selection.borderRadius = { tl: 0, tr: 0, bl: 0, br: 0 };
         this.selectionBounds = null;
         this.originalSelectionBounds = null;
         this.selectedContent = null;
+        this.layerBackup = null;
         this.hasBeenMoved = false;
         this.contentPosition = null;
         this.isContentMove = false;
         this.movingSelection = false;
+    }
+    
+    createSelectionElement() {
+        if (this.selectionElement) {
+            console.log('⚠️ selectionElement already exists, skipping creation');
+            return;
+        }
+        
+        console.log('🆕 Creating new selectionElement');
+        this.selectionElement = document.createElement('div');
+        this.selectionElement.style.position = 'absolute';
+        this.selectionElement.style.border = '1px dashed #000';
+        this.selectionElement.style.pointerEvents = 'none';
+        this.selectionElement.className = 'selection-box';
+
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes marching-ants {
+                0% { background-position: 0 0, 0 0, 0 0, 0 0; }
+                100% { background-position: 8px 0, -8px 0, 0 8px, 0 -8px; }
+            }
+        `;
+        if (!document.querySelector('style[data-marching-ants]')) {
+            style.setAttribute('data-marching-ants', 'true');
+            document.head.appendChild(style);
+        }
+
+        this.selectionElement.style.backgroundImage = `
+            linear-gradient(90deg, #000 50%, transparent 50%),
+            linear-gradient(90deg, #000 50%, transparent 50%),
+            linear-gradient(0deg, #000 50%, transparent 50%),
+            linear-gradient(0deg, #000 50%, transparent 50%)
+        `;
+        this.selectionElement.style.backgroundSize = '8px 1px, 8px 1px, 1px 8px, 1px 8px';
+        this.selectionElement.style.backgroundPosition = '0 0, 0 100%, 0 0, 100% 0';
+        this.selectionElement.style.backgroundRepeat = 'repeat-x, repeat-x, repeat-y, repeat-y';
+        this.selectionElement.style.animation = 'marching-ants 0.5s linear infinite';
+
+        document.getElementById('canvasWrapper').appendChild(this.selectionElement);
+    }
+    
+    updateSelectionDisplay() {
+        if (this.selectionElement && this.selection.active) {
+            const bounds = this.getSelectionBounds();
+            const rect = this.app.canvas.getBoundingClientRect();
+            const wrapper = document.getElementById('canvasWrapper');
+            const wrapperRect = wrapper.getBoundingClientRect();
+            
+            const x = bounds.x + (rect.left - wrapperRect.left);
+            const y = bounds.y + (rect.top - wrapperRect.top);
+            
+            this.selectionElement.style.left = x + 'px';
+            this.selectionElement.style.top = y + 'px';
+            this.selectionElement.style.width = bounds.width + 'px';
+            this.selectionElement.style.height = bounds.height + 'px';
+            
+            // Apply border radius if set
+            const br = this.selection.borderRadius;
+            if (br && (br.tl > 0 || br.tr > 0 || br.bl > 0 || br.br > 0)) {
+                const borderRadius = `${br.tl}px ${br.tr}px ${br.br}px ${br.bl}px`;
+                this.selectionElement.style.borderRadius = borderRadius;
+                this.selectionElement.style.overflow = 'hidden';
+            } else {
+                this.selectionElement.style.borderRadius = '0';
+                this.selectionElement.style.overflow = 'visible';
+            }
+        }
+    }
+    
+    getSelectionBounds() {
+        return {
+            x: Math.min(this.selection.startX, this.selection.endX),
+            y: Math.min(this.selection.startY, this.selection.endY),
+            width: Math.abs(this.selection.endX - this.selection.startX),
+            height: Math.abs(this.selection.endY - this.selection.startY)
+        };
+    }
+    
+    updateSelectionVisualPosition() {
+        if (!this.selectionElement || !this.selectionBounds) return;
+        
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const zoom = this.app.zoom || 1;
+        
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        
+        const visualX = this.selectionBounds.x * zoom + offsetX;
+        const visualY = this.selectionBounds.y * zoom + offsetY;
+        const visualWidth = this.selectionBounds.width * zoom;
+        const visualHeight = this.selectionBounds.height * zoom;
+        
+        console.log(`📐 Visual transform: bounds(${this.selectionBounds.x}, ${this.selectionBounds.y}) * zoom(${zoom}) + offset(${offsetX}, ${offsetY}) = visual(${visualX}, ${visualY})`);
+        
+        // REVERT: Back to original working positioning  
+        this.selectionElement.style.left = visualX + 'px';
+        this.selectionElement.style.top = visualY + 'px';
+        this.selectionElement.style.width = visualWidth + 'px';
+        this.selectionElement.style.height = visualHeight + 'px';
+    }
+    
+    extractSelectionContent() {
+        if (!this.originalSelectionBounds) return;
+        
+        // IMPORTANT: Only extract content once per selection session
+        if (this.selectedContent && this.hasBeenMoved) {
+            console.log('⚠️ Content already extracted, skipping re-extraction');
+            return;
+        }
+        
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (!layer) return;
+        
+        console.log('🎯 Extracting selection content for first time');
+        
+        // Use ORIGINAL bounds, not current bounds
+        const bounds = this.originalSelectionBounds;
+        
+        // DEBUG: Using bounds =
+        
+        // Create backup of layer BEFORE extracting content
+        this.layerBackup = document.createElement('canvas');
+        this.layerBackup.width = layer.canvas.width;
+        this.layerBackup.height = layer.canvas.height;
+        const backupCtx = this.layerBackup.getContext('2d');
+        backupCtx.drawImage(layer.canvas, 0, 0);
+        
+        // Create a new canvas for the extracted content
+        const contentCanvas = document.createElement('canvas');
+        contentCanvas.width = bounds.width;
+        contentCanvas.height = bounds.height;
+        const contentCtx = contentCanvas.getContext('2d');
+        
+        // Convert main canvas coordinates to layer coordinates
+        const layerX = bounds.x - layer.x;
+        const layerY = bounds.y - layer.y;
+        
+        // Coordinates converted to layer space
+        
+        // Extract the content from the current layer using layer coordinates
+        contentCtx.drawImage(
+            layer.canvas,
+            layerX, layerY, bounds.width, bounds.height,  // source (layer coordinates)
+            0, 0, bounds.width, bounds.height             // destination
+        );
+        
+        // Clear the original area from the backup using layer coordinates
+        backupCtx.save();
+        backupCtx.globalCompositeOperation = 'destination-out';
+        backupCtx.fillRect(layerX, layerY, bounds.width, bounds.height);
+        backupCtx.restore();
+        
+        // Clear the layer and restore the clean background
+        const layerCtx = layer.canvas.getContext('2d');
+        layerCtx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        layerCtx.drawImage(this.layerBackup, 0, 0);
+        
+        // Store the extracted content
+        this.selectedContent = contentCanvas;
+        this.contentPosition = { x: bounds.x, y: bounds.y };
+        this.hasBeenMoved = true;
+        
+        // DEBUG: Content extracted
+        
+        // Re-render to show the cleared area
+        this.app.renderCanvas();
+    }
+    
+    updateMovingContent() {
+        if (!this.selectedContent || !this.originalSelectionBounds) return;
+        
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (!layer) return;
+        
+        // FIXED: Content follows selection bounds exactly
+        // The selection bounds are already being updated correctly by the caller
+        // We just need to match the content position to the current selection bounds
+        const newMainX = this.selectionBounds.x;
+        const newMainY = this.selectionBounds.y;
+        
+        console.log(`🎯 FIXED: content positioned at selection bounds (${newMainX}, ${newMainY})`);
+        console.log(`📋 Layer info: pos(${layer.x}, ${layer.y}) scale(${layer.scale?.x || 1}, ${layer.scale?.y || 1}) size(${layer.width}, ${layer.height})`);
+        
+        // Convert to layer coordinates
+        const newLayerX = newMainX - layer.x;
+        const newLayerY = newMainY - layer.y;
+        
+        console.log(`🎯 Content will be drawn at layer coords: (${newLayerX}, ${newLayerY})`)
+        
+        // RESTORE LAYER SYSTEM: Back to working with layers properly
+        const layerCtx = layer.canvas.getContext('2d');
+        
+        // Clear layer and restore clean background
+        layerCtx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        layerCtx.drawImage(this.layerBackup, 0, 0);
+        
+        // Draw the moving content at new position (in layer coordinates)
+        layerCtx.drawImage(this.selectedContent, newLayerX, newLayerY);
+        
+        // Update position tracking (in main canvas coordinates)
+        this.contentPosition = { x: newMainX, y: newMainY };
+        
+        // Re-render main canvas
+        this.app.renderCanvas();
+    }
+    
+    finalizeContentMove() {
+        // The content is already in its final position from updateMovingContent
+        // Clean up temporary backup
+        this.layerBackup = null;
+        
+        // Save state to history
+        if (this.app.saveHistory) {
+            this.app.saveHistory();
+        }
+        
+        // Update selection bounds to match final content position
+        if (this.contentPosition && this.selectedContent) {
+            this.selectionBounds.x = this.contentPosition.x;
+            this.selectionBounds.y = this.contentPosition.y;
+        }
     }
     
     moveSelectionByKeyboard(deltaX, deltaY, moveContent = false) {

@@ -13,7 +13,7 @@
             <div class="menu-item">Edit</div>
             <div class="menu-item" id="imageMenu">Image</div>
             <div class="menu-item">Layer</div>
-            <div class="menu-item">Select</div>
+            <div class="menu-item" id="selectMenu">Select</div>
             <div class="menu-item">Filter</div>
             <div class="menu-item">View</div>
             <div class="menu-item">Window</div>
@@ -64,6 +64,8 @@
                         <svg class="tool-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
                             <path d="M18 6H8a2 2 0 0 1-2-2V2"></path>
+                            <path d="m6 18 12 0"></path>
+                            <path d="m18 6 0 12"></path>
                         </svg>
                     </button>
                     <button class="tool" data-tool="hand" title="Hand Tool (H)">
@@ -324,6 +326,54 @@
         </div>
     </div>
 
+    <!-- Border Radius Panel -->
+    <div id="borderRadiusPanel" class="border-radius-panel hidden">
+        <div class="panel-header">
+            <span>Selection Border Radius</span>
+            <button class="close-button" id="closeBorderRadiusPanel">×</button>
+        </div>
+        <div class="panel-body">
+            <div class="preview-section">
+                <div class="preview-container">
+                    <canvas id="borderRadiusPreview" width="200" height="150"></canvas>
+                    <div class="preview-overlay">
+                        <div id="selectionPreview" class="selection-preview"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="radius-controls">
+                <label class="slider-label">
+                    Border Radius: <span id="radiusValue">0</span>px
+                    <input type="range" id="radiusSlider" min="0" max="100" value="0" step="1">
+                </label>
+                
+                <div class="corner-controls">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="uniformRadius" checked>
+                        Uniform corners
+                    </label>
+                    
+                    <div id="individualCorners" class="individual-corners hidden">
+                        <div class="corner-group">
+                            <label>Top-left: <input type="number" id="tlRadius" value="0" min="0" max="100">px</label>
+                            <label>Top-right: <input type="number" id="trRadius" value="0" min="0" max="100">px</label>
+                        </div>
+                        <div class="corner-group">
+                            <label>Bottom-left: <input type="number" id="blRadius" value="0" min="0" max="100">px</label>
+                            <label>Bottom-right: <input type="number" id="brRadius" value="0" min="0" max="100">px</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="button-group">
+                <button class="btn btn-secondary" id="cancelBorderRadius">Cancel</button>
+                <button class="btn btn-primary" id="applyBorderRadius">Apply</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Help Popup -->
     <div id="helpPopup" class="help-popup hidden">
         <div class="help-content">
@@ -422,5 +472,6 @@
     <script src="filters.js"></script>
     <script src="transform.js"></script>
     <script src="resizeExport.js"></script>
+    <script src="borderRadius.js"></script>
 </body>
 </html>

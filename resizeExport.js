@@ -143,13 +143,20 @@ class ResizeExportManager {
         this.elements.scaleValue.textContent = 100;
         
         // Set default filename with copy suffix
-        const currentFilename = this.elements.filenameInput.value || 'image';
-        const baseName = currentFilename.replace(/ - copia$/, ''); // Remove existing " - copia"
+        const originalName = this.app.originalFileName || 'image';
+        const baseName = originalName.replace(/\.[^/.]+$/, "").replace(/ - copia$/, ''); // Remove extension and existing " - copia"
         this.elements.filenameInput.value = baseName + ' - copia';
         
-        // Set default format to PNG (could be enhanced to detect original format)
-        this.elements.formatSelect.value = 'png';
-        this.elements.qualityGroup.style.display = 'none';
+        // Detect and set original format
+        const originalFormat = this.app.originalFormat || 'png';
+        this.elements.formatSelect.value = originalFormat;
+        
+        // Show/hide quality controls based on format
+        if (originalFormat === 'jpg' || originalFormat === 'webp') {
+            this.elements.qualityGroup.style.display = 'block';
+        } else {
+            this.elements.qualityGroup.style.display = 'none';
+        }
         
         this.updateFileSize();
         this.updateEstimatedSize();

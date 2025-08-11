@@ -49,6 +49,10 @@ class PhotoshopApp {
 
         this.zoom = 1;
         this.pan = { x: 0, y: 0 };
+        
+        // Original file info for export
+        this.originalFileName = 'image';
+        this.originalFormat = 'png';
 
         this.init();
     }
@@ -67,6 +71,7 @@ class PhotoshopApp {
         this.setupClipboard();
         this.setupDragAndDrop();
         this.setupHelpPopup();
+        this.setupSelectMenu();
         this.updateLayersList();
         this.updateToolProperties();
         this.initializeColors();
@@ -681,19 +686,52 @@ class PhotoshopApp {
         clonedCanvas.width = this.toolsManager.selectedContent.width;
         clonedCanvas.height = this.toolsManager.selectedContent.height;
         const ctx = clonedCanvas.getContext('2d');
+        
+        // Check if selection has border radius
+        const borderRadius = this.toolsManager.selection.borderRadius;
+        if (borderRadius && (borderRadius.tl > 0 || borderRadius.tr > 0 || borderRadius.bl > 0 || borderRadius.br > 0)) {
+            // Apply rounded clipping mask
+            this.createRoundedClip(ctx, 0, 0, clonedCanvas.width, clonedCanvas.height, borderRadius);
+        }
+        
         ctx.drawImage(this.toolsManager.selectedContent, 0, 0);
 
-        // Store in clipboard with metadata including position
+        // Store in clipboard with metadata including position and border radius
         this.clipboard = {
             canvas: clonedCanvas,
             width: clonedCanvas.width,
             height: clonedCanvas.height,
             x: this.toolsManager.selectionBounds.x,
             y: this.toolsManager.selectionBounds.y,
+            borderRadius: borderRadius ? { ...borderRadius } : null,
             type: 'selection'
         };
 
         this.showStatus(`Copied selection (${clonedCanvas.width}×${clonedCanvas.height})`);
+    }
+
+    createRoundedClip(ctx, x, y, width, height, radius) {
+        // Constrain radii to reasonable values
+        const maxRadius = Math.min(width, height) / 2;
+        const r = {
+            tl: Math.min(radius.tl || 0, maxRadius),
+            tr: Math.min(radius.tr || 0, maxRadius),
+            bl: Math.min(radius.bl || 0, maxRadius),
+            br: Math.min(radius.br || 0, maxRadius)
+        };
+        
+        ctx.beginPath();
+        ctx.moveTo(x + r.tl, y);
+        ctx.lineTo(x + width - r.tr, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + r.tr);
+        ctx.lineTo(x + width, y + height - r.br);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - r.br, y + height);
+        ctx.lineTo(x + r.bl, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - r.bl);
+        ctx.lineTo(x, y + r.tl);
+        ctx.quadraticCurveTo(x, y, x + r.tl, y);
+        ctx.closePath();
+        ctx.clip();
     }
 
     deleteSelection() {
@@ -918,24 +956,140 @@ class PhotoshopApp {
         });
     }
 
+    setupSelectMenu() {
+        const selectMenu = document.getElementById('selectMenu');
+        
+        selectMenu.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.showSelectMenu(e);
+        });
+    }
+
+    showSelectMenu(e) {
+        // Remove existing menu if any
+        const existingMenu = document.querySelector('.context-menu');
+        if (existingMenu) {
+            existingMenu.remove();
+        }
+
+        const selectMenu = document.createElement('div');
+        selectMenu.className = 'context-menu';
+        selectMenu.style.left = e.target.offsetLeft + 'px';
+        selectMenu.style.top = (e.target.offsetTop + e.target.offsetHeight) + 'px';
+        selectMenu.style.zIndex = '2000';
+        
+        selectMenu.innerHTML = `
+            <div class="menu-option" data-action="select-all">Select All</div>
+            <div class="menu-option" data-action="deselect">Deselect</div>
+            <div class="menu-option" data-action="inverse">Inverse</div>
+            <div class="menu-separator"></div>
+            <div class="menu-option" data-action="border-radius">Border Radius...</div>
+        `;
+        
+        document.body.appendChild(selectMenu);
+        
+        selectMenu.querySelectorAll('.menu-option').forEach(option => {
+            option.addEventListener('click', (e) => {
+                selectMenu.remove();
+                this.handleSelectMenuAction(e.target.dataset.action);
+            });
+        });
+        
+        // Close menu when clicking outside
+        setTimeout(() => {
+            document.addEventListener('click', () => selectMenu.remove(), { once: true });
+        }, 0);
+    }
+
+    handleSelectMenuAction(action) {
+        switch(action) {
+            case 'select-all':
+                this.selectAll();
+                break;
+            case 'deselect':
+                this.deselect();
+                break;
+            case 'inverse':
+                this.inverseSelection();
+                break;
+            case 'border-radius':
+                if (this.borderRadiusManager) {
+                    this.borderRadiusManager.open();
+                } else {
+                    this.showStatus('Border Radius feature not available');
+                }
+                break;
+        }
+    }
+
+    selectAll() {
+        if (this.toolsManager) {
+            // Create selection element if it doesn't exist
+            if (!this.toolsManager.selectionElement) {
+                this.toolsManager.createSelectionElement();
+            }
+            
+            this.toolsManager.selection.active = true;
+            this.toolsManager.selection.startX = 0;
+            this.toolsManager.selection.startY = 0;
+            this.toolsManager.selection.endX = this.canvas.width;
+            this.toolsManager.selection.endY = this.canvas.height;
+            this.toolsManager.updateSelectionDisplay();
+            this.showStatus('All selected');
+        }
+    }
+
+    deselect() {
+        if (this.toolsManager) {
+            this.toolsManager.cancelSelection();
+            this.showStatus('Selection cleared');
+        }
+    }
+
+    inverseSelection() {
+        this.showStatus('Inverse selection not implemented yet');
+    }
+
     loadImageFile(file) {
         console.log('Loading image file:', file.name);
+        
+        // Extract and store original file format
+        const extension = file.name.split('.').pop().toLowerCase();
+        let originalFormat = 'png'; // default
+        switch(extension) {
+            case 'jpg':
+            case 'jpeg':
+                originalFormat = 'jpg';
+                break;
+            case 'webp':
+                originalFormat = 'webp';
+                break;
+            case 'png':
+            default:
+                originalFormat = 'png';
+                break;
+        }
+        
         const reader = new FileReader();
         reader.onload = (e) => {
             const img = new Image();
             img.onload = () => {
                 console.log('Image loaded, calling resetAndLoadImage');
                 // Reset everything when loading a new image
-                this.resetAndLoadImage(img, file.name);
+                this.resetAndLoadImage(img, file.name, originalFormat);
             };
             img.src = e.target.result;
         };
         reader.readAsDataURL(file);
     }
 
-    resetAndLoadImage(img, name) {
+    resetAndLoadImage(img, name, originalFormat = 'png') {
         console.log('resetAndLoadImage called with:', name, img.width, 'x', img.height);
         console.log('Layers before reset:', this.layers.length);
+        
+        // Store original file info
+        this.originalFileName = name;
+        this.originalFormat = originalFormat;
 
         // Clear the main canvas first
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);

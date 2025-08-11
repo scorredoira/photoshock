@@ -1091,3 +1091,162 @@ body {
     pointer-events: auto !important;
     cursor: pointer;
 }
+
+/* Border Radius Panel */
+.border-radius-panel {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 350px;
+    background: linear-gradient(to bottom, #d0d0d0, #b8b8b8);
+    border: 2px outset #c0c0c0;
+    border-radius: 0;
+    box-shadow: 4px 4px 10px rgba(0,0,0,0.3);
+    z-index: 1500;
+    font-family: 'MS Sans Serif', sans-serif;
+    font-size: 11px;
+    color: #000;
+}
+
+.border-radius-panel.hidden {
+    display: none;
+}
+
+.border-radius-panel .panel-header {
+    background: linear-gradient(to bottom, #0080c0, #0060a0);
+    color: white;
+    padding: 6px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;
+    cursor: move;
+}
+
+.border-radius-panel .close-button {
+    background: #c0c0c0;
+    border: 1px outset #c0c0c0;
+    width: 16px;
+    height: 14px;
+    font-size: 10px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #000;
+    line-height: 1;
+}
+
+.border-radius-panel .close-button:active {
+    border: 1px inset #c0c0c0;
+}
+
+.border-radius-panel .panel-body {
+    padding: 12px;
+}
+
+.preview-section {
+    margin-bottom: 16px;
+}
+
+.preview-container {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #f0f0f0;
+    border: 1px inset #c0c0c0;
+    padding: 8px;
+}
+
+#borderRadiusPreview {
+    background: #ffffff;
+    border: 1px solid #808080;
+}
+
+.preview-overlay {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    pointer-events: none;
+}
+
+.selection-preview {
+    width: 100px;
+    height: 75px;
+    border: 2px dashed #000;
+    background: rgba(0,0,0,0.1);
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    animation: marching-ants 1s linear infinite;
+}
+
+.radius-controls {
+    margin-bottom: 16px;
+}
+
+.slider-label {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 11px;
+}
+
+.slider-label input[type="range"] {
+    width: 100%;
+    margin-top: 4px;
+}
+
+.corner-controls {
+    margin-top: 12px;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    margin-bottom: 8px;
+}
+
+.individual-corners {
+    margin-top: 8px;
+    padding: 8px;
+    background: rgba(255,255,255,0.5);
+    border: 1px inset #c0c0c0;
+}
+
+.individual-corners.hidden {
+    display: none;
+}
+
+.corner-group {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.corner-group label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+}
+
+.corner-group input[type="number"] {
+    width: 40px;
+    padding: 1px 2px;
+    font-size: 10px;
+    border: 1px inset #c0c0c0;
+}
+
+.button-group {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
