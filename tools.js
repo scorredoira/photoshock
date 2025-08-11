@@ -110,10 +110,10 @@ class ToolsManager {
                     this.updateSelectionVisual();
                 }
                 
-                // Update content position
+                // Update content position to match current selection bounds
                 this.contentPosition = {
-                    x: this.originalSelectionBounds.x + deltaX,
-                    y: this.originalSelectionBounds.y + deltaY
+                    x: this.selectionBounds.x,
+                    y: this.selectionBounds.y
                 };
                 
                 this.app.renderCanvas();
@@ -1436,57 +1436,30 @@ class ToolsManager {
         const layer = this.app.layers[this.app.currentLayerIndex];
         if (!layer) return;
         
-        // Content position is in canvas coordinates
-        const finalCanvasX = this.contentPosition.x;
-        const finalCanvasY = this.contentPosition.y;
-        const contentWidth = this.selectedContent.width;
-        const contentHeight = this.selectedContent.height;
-        
-        // Calculate where the content will be placed on the layer
-        const renderedLayerWidth = layer.width * layer.scale.x;
-        const renderedLayerHeight = layer.height * layer.scale.y;
-        
-        // Calculate the intersection of content with layer bounds
-        const intersectX = Math.max(finalCanvasX, layer.x);
-        const intersectY = Math.max(finalCanvasY, layer.y);
-        const intersectRight = Math.min(finalCanvasX + contentWidth, layer.x + renderedLayerWidth);
-        const intersectBottom = Math.min(finalCanvasY + contentHeight, layer.y + renderedLayerHeight);
-        
-        // Check if there's any intersection
-        if (intersectX >= intersectRight || intersectY >= intersectBottom) {
-            // Content is completely outside layer bounds
-            this.clearSelection();
-            return;
+        // First, clear the layer and restore from backup (removes temporary content)
+        const layerCtx = layer.canvas.getContext('2d');
+        layerCtx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        if (this.layerBackup) {
+            layerCtx.drawImage(this.layerBackup, 0, 0);
         }
         
-        const intersectWidth = intersectRight - intersectX;
-        const intersectHeight = intersectBottom - intersectY;
+        // CAPTURE selectionBounds BEFORE clearSelection() destroys them!
+        const finalCanvasX = this.selectionBounds.x;
+        const finalCanvasY = this.selectionBounds.y;
         
-        // Calculate source area from selected content
-        const sourceX = intersectX - finalCanvasX;
-        const sourceY = intersectY - finalCanvasY;
+        console.log('🚨 COMMIT FIXED:');
+        console.log('   selectionBounds (CAPTURED):', this.selectionBounds);
+        console.log('   finalCanvasX,Y:', finalCanvasX, finalCanvasY);
         
-        // Calculate destination on layer canvas
-        // Convert from rendered coordinates to layer canvas coordinates
-        const destX = (intersectX - layer.x) / layer.scale.x;
-        const destY = (intersectY - layer.y) / layer.scale.y;
-        const destWidth = intersectWidth / layer.scale.x;
-        const destHeight = intersectHeight / layer.scale.y;
+        // Clear selection FIRST (this nullifies selectionBounds)
+        this.clearSelection();
         
-        // Draw the content back to the layer at final position
-        const layerCtx = layer.canvas.getContext('2d');
-        layerCtx.drawImage(
-            this.selectedContent,
-            sourceX, sourceY, intersectWidth, intersectHeight,
-            destX, destY, destWidth, destHeight
-        );
+        // NOW use the CAPTURED values for positioning
+        this.app.coordinates.positionContentOnLayer(layer, this.selectedContent, finalCanvasX, finalCanvasY);
         
         // Save history and update
         this.app.saveHistory();
         this.app.renderCanvas();
-        
-        // Clear selection
-        this.clearSelection();
     }
     
     clearOriginalArea() {
@@ -1543,8 +1516,19 @@ class ToolsManager {
         // Don't update if selectionBounds haven't been properly initialized
         if (typeof this.selectionBounds.x !== 'number' || isNaN(this.selectionBounds.x)) return;
         
-        // Use the unified coordinate system to position the selection visual
-        this.app.coordinates.updateSelectionVisual(this.selectionElement, this.selectionBounds);
+        // Use coordinate system for consistent visual positioning
+        const visual = this.app.coordinateSystem.canvasToVisual(this.selectionBounds.x, this.selectionBounds.y);
+        const zoom = this.app.zoom || 1;
+        
+        const visualWidth = this.selectionBounds.width * zoom;
+        const visualHeight = this.selectionBounds.height * zoom;
+        
+        this.selectionElement.style.left = visual.x + 'px';
+        this.selectionElement.style.top = visual.y + 'px';
+        this.selectionElement.style.width = visualWidth + 'px';
+        this.selectionElement.style.height = visualHeight + 'px';
+        
+        console.log(`🎯 FIXED: Selection visual at (${visual.x}, ${visual.y}) size ${visualWidth}x${visualHeight}`);
         
         // Update handles if they exist
         this.updateHandlesPosition();
@@ -1592,8 +1576,10 @@ class ToolsManager {
         console.log('🆕 Creating new selectionElement');
         this.selectionElement = document.createElement('div');
         this.selectionElement.style.position = 'absolute';
-        this.selectionElement.style.border = '1px dashed #000';
+        this.selectionElement.style.border = '2px solid red'; // DEBUG: Make it more visible
+        this.selectionElement.style.backgroundColor = 'rgba(255, 0, 0, 0.2)'; // DEBUG: Add background
         this.selectionElement.style.pointerEvents = 'none';
+        this.selectionElement.style.zIndex = '9999'; // DEBUG: Ensure it's on top
         this.selectionElement.className = 'selection-box';
 
         const style = document.createElement('style');
@@ -1663,8 +1649,20 @@ class ToolsManager {
     updateSelectionVisualPosition() {
         if (!this.selectionElement || !this.selectionBounds) return;
         
-        // Use the unified coordinate system to position the selection visual
-        this.app.coordinates.updateSelectionVisual(this.selectionElement, this.selectionBounds);
+        // REVERT: Back to the working original system
+        const canvasRect = this.app.canvas.getBoundingClientRect();
+        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
+        const offsetX = canvasRect.left - wrapperRect.left;
+        const offsetY = canvasRect.top - wrapperRect.top;
+        const zoom = this.app.zoom || 1;
+        
+        const visualX = this.selectionBounds.x * zoom + offsetX;
+        const visualY = this.selectionBounds.y * zoom + offsetY;
+        
+        this.selectionElement.style.left = visualX + 'px';
+        this.selectionElement.style.top = visualY + 'px';
+        
+        console.log(`🎯 FIXED: Selection position updated to (${visualX}, ${visualY})`);
     }
     
     extractSelectionContent() {
@@ -1712,20 +1710,21 @@ class ToolsManager {
             0, 0, bounds.width, bounds.height             // destination
         );
         
-        // Clear the original area from the backup using layer coordinates
-        backupCtx.save();
-        backupCtx.globalCompositeOperation = 'destination-out';
-        backupCtx.fillRect(layerX, layerY, bounds.width, bounds.height);
-        backupCtx.restore();
-        
-        // Clear the layer and restore the clean background
+        // Clear ONLY the layer (not the backup - keep backup intact!)
         const layerCtx = layer.canvas.getContext('2d');
         layerCtx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
         layerCtx.drawImage(this.layerBackup, 0, 0);
         
+        // Clear the selected area from the layer only
+        layerCtx.save();
+        layerCtx.globalCompositeOperation = 'destination-out';
+        layerCtx.fillRect(layerX, layerY, bounds.width, bounds.height);
+        layerCtx.restore();
+        
         // Store the extracted content
         this.selectedContent = contentCanvas;
-        this.contentPosition = { x: bounds.x, y: bounds.y };
+        // Use current selection bounds, not original bounds
+        this.contentPosition = { x: this.selectionBounds.x, y: this.selectionBounds.y };
         this.hasBeenMoved = true;
         
         // DEBUG: Content extracted
@@ -1743,6 +1742,10 @@ class ToolsManager {
         // Content follows selection bounds exactly
         const newMainX = this.selectionBounds.x;
         const newMainY = this.selectionBounds.y;
+        
+        console.log('🟢 MOVING DEBUG:');
+        console.log('   selectionBounds:', this.selectionBounds);
+        console.log('   newMainX,Y:', newMainX, newMainY);
         
         // Clear layer and restore from backup
         const layerCtx = layer.canvas.getContext('2d');

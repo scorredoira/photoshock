@@ -119,3 +119,65 @@ this.app.renderCanvas(); // Una sola vez
 layerCtx.globalCompositeOperation = 'destination-out';
 layerCtx.fillRect(oldX, oldY, w, h); // Cada frame deja rastros
 ```
+
+## 🐛 LECCIONES APRENDIDAS: Problemas de Coordenadas en Selection System
+
+**Resumen del bug complejo que costó mucho resolver:**
+
+### El Problema Principal
+Las selecciones se movían correctamente durante el drag, pero al presionar **Enter** para aplicar:
+- Aparecía contenido duplicado en posición incorrecta (0,0 + offset) 
+- Si no se movía la selección, toda la imagen se volvía blanca excepto la selección
+
+### Root Causes Identificados
+
+#### 1. **Sistemas de Coordenadas Inconsistentes** 
+- `updateMovingContent()` usaba `coordinateSystem.positionContentOnLayer()` ✅
+- `commitSelection()` usaba conversiones manuales diferentes ❌  
+- **Resultado**: Mismas coordenadas lógicas → posiciones físicas diferentes
+
+#### 2. **Backup del Layer Corrompido**
+```js
+// ❌ INCORRECTO: Corrompe el backup 
+backupCtx.globalCompositeOperation = 'destination-out';
+backupCtx.fillRect(x, y, w, h); // Backup queda con agujero
+
+// ✅ CORRECTO: Backup intacto
+// Solo modificar el layer activo, nunca el backup
+```
+
+#### 3. **Variables de Estado Inconsistentes**
+- `this.contentPosition` se corrompía durante el flujo
+- `this.selectionBounds` tenía valores correctos pero se destruía en `clearSelection()`
+- **Orden incorrecto**: Usaba variables después de limpiarlas
+
+#### 4. **Timing de Limpieza Incorrecto** 
+```js
+// ❌ INCORRECTO: 
+this.clearSelection(); // Destruye selectionBounds 
+positionContent(this.selectionBounds.x); // undefined!
+
+// ✅ CORRECTO:
+const x = this.selectionBounds.x; // Capturar ANTES
+this.clearSelection(); // Limpiar
+positionContent(x); // Usar valor capturado
+```
+
+### La Solución Final
+**Principio**: Usar EXACTAMENTE el mismo sistema en ambos flujos:
+
+```js
+// updateMovingContent() y commitSelection() ahora usan:
+this.app.coordinates.positionContentOnLayer(layer, content, canvasX, canvasY);
+```
+
+### Por Qué Fue Tan Difícil de Debuggear
+1. **Múltiples bugs simultáneos** - Cada fix parcial revelaba el siguiente
+2. **Estados inconsistentes** - Variables correctas en un momento, corruptas en otro  
+3. **Timing sensible** - El orden de limpieza importaba críticamente
+4. **Sistemas duplicados** - Dos pipelines diferentes para la misma funcionalidad
+5. **Debug logs engañosos** - Variables cambiaban entre log y uso
+
+### Patrón para Evitar en el Futuro
+❌ **No crear múltiples sistemas para la misma funcionalidad**  
+✅ **Usar un sistema unificado (como coordinateSystem.js) consistentemente**

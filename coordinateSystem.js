@@ -71,6 +71,8 @@ class CoordinateSystem {
             element.style.width = (width * this.app.zoom) + 'px';
             element.style.height = (height * this.app.zoom) + 'px';
         }
+        
+        console.log(`🎨 Element positioned: left=${element.style.left}, top=${element.style.top}, width=${element.style.width}, height=${element.style.height}`);
     }
     
     // Draw content on a layer using canvas coordinates
