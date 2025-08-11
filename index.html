@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Photoshop 3.0 Web</title>
+    <title>Photoshock</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
         <div class="menu-bar">
             <div class="menu-item" id="fileMenu">File</div>
             <div class="menu-item">Edit</div>
-            <div class="menu-item">Image</div>
+            <div class="menu-item" id="imageMenu">Image</div>
             <div class="menu-item">Layer</div>
             <div class="menu-item">Select</div>
             <div class="menu-item">Filter</div>
@@ -229,11 +229,106 @@
 
     <input type="file" id="fileInput" accept="image/*" style="display: none;">
 
+    <!-- Resize & Export Panel -->
+    <div id="resizeExportPanel" class="resize-export-panel hidden">
+        <div class="panel-header">
+            <span>Resize & Export Image</span>
+            <button class="close-button" id="closeResizePanel">×</button>
+        </div>
+        <div class="panel-body">
+            <div class="resize-section">
+                <h3>Image Size</h3>
+                <div class="size-info">
+                    <div class="size-row">
+                        <label>Width:</label>
+                        <span id="currentWidth">800</span>px
+                    </div>
+                    <div class="size-row">
+                        <label>Height:</label>
+                        <span id="currentHeight">600</span>px
+                    </div>
+                    <div class="size-row">
+                        <label>File Size:</label>
+                        <span id="fileSize">0 KB</span>
+                    </div>
+                </div>
+                
+                <div class="resize-controls">
+                    <label class="slider-label">
+                        Scale: <span id="scaleValue">100</span>%
+                        <input type="range" id="scaleSlider" min="10" max="200" value="100" step="1">
+                    </label>
+                    
+                    <div class="dimension-inputs">
+                        <div class="input-group">
+                            <label>Width:</label>
+                            <input type="number" id="widthInput" value="800" min="1" max="10000">
+                            <span>px</span>
+                        </div>
+                        <div class="input-group">
+                            <label>Height:</label>
+                            <input type="number" id="heightInput" value="600" min="1" max="10000">
+                            <span>px</span>
+                        </div>
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="maintainAspectRatio" checked>
+                            Maintain aspect ratio
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="export-section">
+                <h3>Export Settings</h3>
+                <div class="export-controls">
+                    <div class="input-group">
+                        <label>Filename:</label>
+                        <input type="text" id="filenameInput" value="image" placeholder="Enter filename">
+                    </div>
+                    
+                    <div class="input-group">
+                        <label>Format:</label>
+                        <select id="formatSelect">
+                            <option value="png">PNG</option>
+                            <option value="jpg">JPG</option>
+                            <option value="webp">WebP</option>
+                        </select>
+                    </div>
+                    
+                    <div class="quality-group" id="qualityGroup" style="display: none;">
+                        <label class="slider-label">
+                            Quality: <span id="qualityValue">90</span>%
+                            <input type="range" id="qualitySlider" min="1" max="100" value="90">
+                        </label>
+                    </div>
+                    
+                    <div class="estimated-size">
+                        <label>Estimated Size:</label>
+                        <span id="estimatedSize">Calculating...</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="panel-footer">
+                <div class="checkbox-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="applyToCanvas" checked>
+                        Apply resize to canvas
+                    </label>
+                </div>
+                <div class="button-group">
+                    <button class="btn btn-secondary" id="cancelResize">Cancel</button>
+                    <button class="btn btn-primary" id="exportImage">Export</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Help Popup -->
     <div id="helpPopup" class="help-popup hidden">
         <div class="help-content">
             <div class="help-header">
-                <h2>Photoshop 3.0 Web - Help</h2>
+                <h2>Photoshock - Help</h2>
                 <button id="closeHelp" class="close-button">×</button>
             </div>
             <div class="help-body">
@@ -326,5 +421,6 @@
     <script src="tools.js"></script>
     <script src="filters.js"></script>
     <script src="transform.js"></script>
+    <script src="resizeExport.js"></script>
 </body>
 </html>

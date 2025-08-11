@@ -1,4 +1,4 @@
-# Photoshop 3.0 Mini Clone
+# Photoshock - A Photoshop 3.0 Mini Clone
 
 ## Descripción del Proyecto
 
