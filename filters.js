@@ -442,6 +442,4 @@ class FiltersManager {
     }
 }
 
-if (typeof app !== 'undefined') {
-    app.filtersManager = new FiltersManager(app);
-}
+// FiltersManager will be initialized by app.js after PhotoshopApp is created

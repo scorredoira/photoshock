@@ -250,6 +250,4 @@ class LayerManager {
     }
 }
 
-if (typeof app !== 'undefined') {
-    app.layerManager = new LayerManager(app);
-}
+// LayerManager will be initialized by app.js after PhotoshopApp is created

@@ -519,13 +519,4 @@ class ResizeExportManager {
 }
 
 // Initialize when DOM is loaded
-document.addEventListener('DOMContentLoaded', function() {
-    if (typeof app !== 'undefined') {
-        app.resizeExportManager = new ResizeExportManager(app);
-    }
-});
-
-// Also try to initialize immediately if app exists
-if (typeof app !== 'undefined') {
-    app.resizeExportManager = new ResizeExportManager(app);
-}
+// ResizeExportManager will be initialized by app.js after PhotoshopApp is created

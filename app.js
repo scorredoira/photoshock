@@ -49,6 +49,11 @@ class PhotoshopApp {
 
         this.zoom = 1;
         this.pan = { x: 0, y: 0 };
+        this.offsetX = 0; // Pan offset X for coordinate system
+        this.offsetY = 0; // Pan offset Y for coordinate system
+        
+        // Initialize coordinate system
+        this.coordinates = new CoordinateSystem(this);
         
         // Original file info for export
         this.originalFileName = 'image';
@@ -669,6 +674,10 @@ class PhotoshopApp {
         // Apply the pan
         canvasWrapper.scrollLeft = newScrollLeft;
         canvasWrapper.scrollTop = newScrollTop;
+        
+        // Update offset properties for coordinate system
+        this.offsetX = -newScrollLeft;
+        this.offsetY = -newScrollTop;
 
         // Update navigator viewport after panning
         this.updateNavigatorViewport();
@@ -3768,3 +3777,32 @@ class PhotoshopApp {
 }
 
 const app = new PhotoshopApp();
+
+// Initialize all managers after app is created
+if (typeof LayerManager !== 'undefined') {
+    app.layerManager = new LayerManager(app);
+}
+
+if (typeof ToolsManager !== 'undefined') {
+    console.log('🔧 Initializing ToolsManager');
+    app.toolsManager = new ToolsManager(app);
+    console.log('✅ ToolsManager initialized:', !!app.toolsManager);
+} else {
+    console.error('❌ ToolsManager not found');
+}
+
+if (typeof FiltersManager !== 'undefined') {
+    app.filtersManager = new FiltersManager(app);
+}
+
+if (typeof TransformManager !== 'undefined') {
+    app.transformManager = new TransformManager(app);
+}
+
+if (typeof ResizeExportManager !== 'undefined') {
+    app.resizeExportManager = new ResizeExportManager(app);
+}
+
+if (typeof BorderRadiusManager !== 'undefined') {
+    app.borderRadiusManager = new BorderRadiusManager(app);
+}

@@ -676,7 +676,9 @@ class ToolsManager {
         let finalSelectionBounds = null;
 
         canvas.addEventListener('mousedown', (e) => {
+            console.log('🖱️ Mouse down - current tool:', this.app.currentTool);
             if (this.app.currentTool !== 'select') return;
+            console.log('✅ Selection tool active - starting selection');
 
             // Get coordinates relative to canvas, accounting for zoom
             const canvasRect = canvas.getBoundingClientRect();
@@ -728,6 +730,7 @@ class ToolsManager {
                 this.clearSelectionState();
             }
 
+            console.log('🔨 Creating selection element');
             this.createSelectionElement();
         });
 
@@ -1400,18 +1403,22 @@ class ToolsManager {
     drawMovingContent() {
         if (!this.selectedContent) return;
         
-        // Redraw the canvas
-        this.app.renderCanvas();
+        const layer = this.app.layers[this.app.currentLayerIndex];
+        if (!layer) return;
         
-        // Draw the moving content at the content position (canvas coordinates)
+        // Clear the layer and restore from backup
+        const layerCtx = layer.canvas.getContext('2d');
+        layerCtx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        if (this.layerBackup) {
+            layerCtx.drawImage(this.layerBackup, 0, 0);
+        }
+        
+        // Use the unified coordinate system to position content on the layer
         const drawPos = this.contentPosition || this.selectionBounds;
+        this.app.coordinates.positionContentOnLayer(layer, this.selectedContent, drawPos.x, drawPos.y);
         
-        
-        const ctx = this.app.ctx;
-        ctx.drawImage(
-            this.selectedContent,
-            drawPos.x, drawPos.y
-        );
+        // Single render call
+        this.app.renderCanvas();
     }
     
     applyMovedContent() {
@@ -1536,18 +1543,8 @@ class ToolsManager {
         // Don't update if selectionBounds haven't been properly initialized
         if (typeof this.selectionBounds.x !== 'number' || isNaN(this.selectionBounds.x)) return;
         
-        // Convert canvas coordinates to wrapper coordinates for visual positioning
-        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
-        const canvasRect = this.app.canvas.getBoundingClientRect();
-        const offsetX = canvasRect.left - wrapperRect.left;
-        const offsetY = canvasRect.top - wrapperRect.top;
-        const zoom = this.app.zoom || 1;
-        
-        // Update the selection rectangle position (relative to canvas wrapper) considering zoom
-        this.selectionElement.style.left = (this.selectionBounds.x * zoom + offsetX) + 'px';
-        this.selectionElement.style.top = (this.selectionBounds.y * zoom + offsetY) + 'px';
-        this.selectionElement.style.width = (this.selectionBounds.width * zoom) + 'px';
-        this.selectionElement.style.height = (this.selectionBounds.height * zoom) + 'px';
+        // Use the unified coordinate system to position the selection visual
+        this.app.coordinates.updateSelectionVisual(this.selectionElement, this.selectionBounds);
         
         // Update handles if they exist
         this.updateHandlesPosition();
@@ -1586,6 +1583,7 @@ class ToolsManager {
     }
     
     createSelectionElement() {
+        console.log('🔧 createSelectionElement called');
         if (this.selectionElement) {
             console.log('⚠️ selectionElement already exists, skipping creation');
             return;
@@ -1622,6 +1620,7 @@ class ToolsManager {
         this.selectionElement.style.animation = 'marching-ants 0.5s linear infinite';
 
         document.getElementById('canvasWrapper').appendChild(this.selectionElement);
+        console.log('✅ selectionElement created and added to DOM');
     }
     
     updateSelectionDisplay() {
@@ -1664,25 +1663,8 @@ class ToolsManager {
     updateSelectionVisualPosition() {
         if (!this.selectionElement || !this.selectionBounds) return;
         
-        const canvasRect = this.app.canvas.getBoundingClientRect();
-        const wrapperRect = document.getElementById('canvasWrapper').getBoundingClientRect();
-        const zoom = this.app.zoom || 1;
-        
-        const offsetX = canvasRect.left - wrapperRect.left;
-        const offsetY = canvasRect.top - wrapperRect.top;
-        
-        const visualX = this.selectionBounds.x * zoom + offsetX;
-        const visualY = this.selectionBounds.y * zoom + offsetY;
-        const visualWidth = this.selectionBounds.width * zoom;
-        const visualHeight = this.selectionBounds.height * zoom;
-        
-        console.log(`📐 Visual transform: bounds(${this.selectionBounds.x}, ${this.selectionBounds.y}) * zoom(${zoom}) + offset(${offsetX}, ${offsetY}) = visual(${visualX}, ${visualY})`);
-        
-        // REVERT: Back to original working positioning  
-        this.selectionElement.style.left = visualX + 'px';
-        this.selectionElement.style.top = visualY + 'px';
-        this.selectionElement.style.width = visualWidth + 'px';
-        this.selectionElement.style.height = visualHeight + 'px';
+        // Use the unified coordinate system to position the selection visual
+        this.app.coordinates.updateSelectionVisual(this.selectionElement, this.selectionBounds);
     }
     
     extractSelectionContent() {
@@ -1758,33 +1740,25 @@ class ToolsManager {
         const layer = this.app.layers[this.app.currentLayerIndex];
         if (!layer) return;
         
-        // FIXED: Content follows selection bounds exactly
-        // The selection bounds are already being updated correctly by the caller
-        // We just need to match the content position to the current selection bounds
+        // Content follows selection bounds exactly
         const newMainX = this.selectionBounds.x;
         const newMainY = this.selectionBounds.y;
         
-        console.log(`🎯 FIXED: content positioned at selection bounds (${newMainX}, ${newMainY})`);
-        console.log(`📋 Layer info: pos(${layer.x}, ${layer.y}) scale(${layer.scale?.x || 1}, ${layer.scale?.y || 1}) size(${layer.width}, ${layer.height})`);
-        
-        // Convert to layer coordinates
-        const newLayerX = newMainX - layer.x;
-        const newLayerY = newMainY - layer.y;
-        
-        console.log(`🎯 Content will be drawn at layer coords: (${newLayerX}, ${newLayerY})`)
-        
-        // RESTORE LAYER SYSTEM: Back to working with layers properly
+        // Clear layer and restore from backup
         const layerCtx = layer.canvas.getContext('2d');
-        
-        // Clear layer and restore clean background
         layerCtx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
-        layerCtx.drawImage(this.layerBackup, 0, 0);
+        if (this.layerBackup) {
+            layerCtx.drawImage(this.layerBackup, 0, 0);
+        }
         
-        // Draw the moving content at new position (in layer coordinates)
-        layerCtx.drawImage(this.selectedContent, newLayerX, newLayerY);
+        // Use the unified coordinate system to position content
+        this.app.coordinates.positionContentOnLayer(layer, this.selectedContent, newMainX, newMainY);
         
-        // Update position tracking (in main canvas coordinates)
+        // Update position tracking
         this.contentPosition = { x: newMainX, y: newMainY };
+        
+        // Debug logging
+        this.app.coordinates.logCoordinates('Content positioned', newMainX, newMainY, layer);
         
         // Re-render main canvas
         this.app.renderCanvas();
@@ -1988,6 +1962,4 @@ class ToolsManager {
     }
 }
 
-if (typeof app !== 'undefined') {
-    app.toolsManager = new ToolsManager(app);
-}
+// ToolsManager will be initialized by app.js after PhotoshopApp is created

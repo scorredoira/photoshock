@@ -328,8 +328,9 @@ class TransformManager {
     }
 }
 
+// TransformManager will be initialized by app.js after PhotoshopApp is created
 if (typeof app !== 'undefined') {
-    app.transformManager = new TransformManager(app);
+    // Keep the event listeners but don't initialize manager here
     
     document.addEventListener('keydown', (e) => {
         if (e.ctrlKey || e.metaKey) {

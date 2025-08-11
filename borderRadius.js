@@ -244,13 +244,4 @@ class BorderRadiusManager {
 }
 
 // Initialize when DOM is loaded
-document.addEventListener('DOMContentLoaded', function() {
-    if (typeof app !== 'undefined') {
-        app.borderRadiusManager = new BorderRadiusManager(app);
-    }
-});
-
-// Also try to initialize immediately if app exists
-if (typeof app !== 'undefined') {
-    app.borderRadiusManager = new BorderRadiusManager(app);
-}
+// BorderRadiusManager will be initialized by app.js after PhotoshopApp is created
